@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#182f2c">
+    <title>Carnival Shop POS</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+    <header class="top">
+        <div class="brand"><span class="mark">C</span>
+            <div><strong>Carnival Shop</strong><small>2026 camp point of sale</small></div>
+        </div><span id="connection" class="pill">Demo</span><button id="logout" class="secondary hidden">Lock</button>
+    </header>
+    <main id="gate" class="gate hidden">
+        <div class="panel">
+            <h1>Open the shop</h1>
+            <p>Enter the shared shop PIN on this device. No individual cashier account is required.</p>
+            <form id="loginForm"><label for="pin">Shop access PIN</label><input id="pin" type="password" minlength="4"
+                    inputmode="numeric" autocomplete="current-password" required><button class="primary">Open
+                    POS</button></form>
+            <p id="gateError" role="alert"></p>
+        </div>
+    </main>
+    <main id="app" class="hidden">
+        <nav class="tabs" aria-label="Navigation"><button data-tab="checkout" class="active">Checkout</button><button
+                data-tab="inventory">Inventory</button><button data-tab="sales">Sales history</button><button
+                data-tab="reports">Reports</button></nav>
+        <div id="notice" role="status" class="notice hidden"></div>
+        <section id="checkout" class="workspace">
+            <div class="catalog">
+                <div class="section-heading">
+                    <div>
+                        <h1>Checkout</h1>
+                        <p>Search merchandise, then add it to the order.</p>
+                    </div><button class="secondary" id="refresh">Refresh stock</button>
+                </div>
+                <div class="filters"><input id="search" type="search" placeholder="Search code or item name"
+                        aria-label="Search product"><select id="category" aria-label="Category">
+                        <option value="">All categories</option>
+                    </select><select id="year" aria-label="Collection">
+                        <option value="">All collections</option>
+                    </select></div>
+                <div id="products" class="products"></div>
+            </div>
+            <aside class="cart panel">
+                <div class="section-heading">
+                    <h2>Current order <span id="cartCount" class="muted">0</span></h2><button class="secondary"
+                        id="clear">Clear</button>
+                </div>
+                <div class="fields"><label>Camp day<select id="day">
+                            <option value="1">Day 1</option>
+                            <option value="2">Day 2</option>
+                            <option value="3">Day 3</option>
+                            <option value="4">Day 4</option>
+                        </select></label><label>Cashier / counter<input id="cashier" placeholder="e.g. Counter A"
+                            maxlength="60"></label></div>
+                <label class="switch"><input id="gacha" type="checkbox"> Gacha prize record (RM5 per awarded
+                    item)</label>
+                <div id="cartLines" class="cart-lines"></div>
+                <div class="totals">
+                    <div><span>Subtotal</span><strong id="subtotal">RM0.00</strong></div><label for="promo">Promotion
+                        (one per order)</label><select id="promo"></select>
+                    <div><span>Discount</span><strong id="discount" class="green">RM0.00</strong></div>
+                    <div class="grand"><span>Payable</span><strong id="total">RM0.00</strong></div>
+                </div><label>Payment method<select id="payment">
+                        <option>Cash</option>
+                        <option>DuitNow QR</option>
+                        <option>Bank Transfer</option>
+                    </select></label><label id="cashLabel">Cash received (RM)<input id="received" type="number" min="0"
+                        step="0.01" inputmode="decimal" placeholder="Optional"></label><span id="change"
+                    class="muted"></span><button class="primary checkout-button" id="complete">Complete
+                    sale</button><small>Verify payment before completing a sale. No bank integration.</small>
+            </aside>
+        </section>
+        <section id="inventory" class="page hidden">
+            <div class="section-heading">
+                <div>
+                    <h1>Inventory</h1>
+                    <p>Opening stock, available stock and pending confirmations.</p>
+                </div><button id="stockCsv" class="secondary">Export stock CSV</button>
+            </div><input id="inventorySearch" type="search" placeholder="Search inventory"
+                aria-label="Search inventory">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Code / item</th>
+                            <th>Category</th>
+                            <th>Price</th>
+                            <th>Opening</th>
+                            <th>Available</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockRows"></tbody>
+                </table>
+            </div>
+        </section>
+        <section id="sales" class="page hidden">
+            <div class="section-heading">
+                <div>
+                    <h1>Sales history</h1>
+                    <p>Internal transaction records. No receipts are issued.</p>
+                </div><button id="salesCsv" class="secondary">Export sales CSV</button>
+            </div>
+            <div class="filters"><select id="historyDay">
+                    <option value="">All camp days</option>
+                    <option>1</option>
+                    <option>2</option>
+                    <option>3</option>
+                    <option>4</option>
+                </select><input id="historySearch" type="search" placeholder="Search transaction / cashier"
+                    aria-label="Search history"></div>
+            <div id="salesRows"></div>
+        </section>
+        <section id="reports" class="page hidden">
+            <div class="section-heading">
+                <div>
+                    <h1>Camp reports</h1>
+                    <p>Completed sales, discounts and remaining inventory.</p>
+                </div><button id="refreshReports" class="secondary">Refresh reports</button>
+            </div>
+            <div id="metrics" class="metrics"></div>
+            <div class="panel">
+                <h2>Daily sales</h2>
+                <div id="daily"></div>
+            </div>
+            <div class="panel">
+                <h2>Top merchandise</h2>
+                <div id="topItems"></div>
+            </div>
+        </section>
+    </main>
+    <dialog id="editDialog">
+        <form id="editForm">
+            <h2>Adjust stock</h2>
+            <p id="editName"></p><label>Available units<input id="editQty" type="number" min="0" step="1"
+                    required></label><label>Selling price (RM)<input id="editPrice" type="number" min="0.01" step=".01"
+                    required></label><label>Unit cost (optional RM)<input id="editCost" type="number" min="0"
+                    step=".01"></label><label>Flash price (blank disables)<input id="editFlash" type="number" min="0.01"
+                    step=".01"></label><label class="switch"><input id="editPending" type="checkbox"> Pending
+                confirmation</label><label class="switch"><input id="editBuy5" type="checkbox"> Eligible for Buy 5 Free
+                1</label><label>Reason<input id="editReason" required maxlength="200"></label><label>Shared admin
+                PIN<input id="adminPin" type="password" autocomplete="current-password" required></label>
+            <div class="actions"><button type="button" id="closeEdit" class="secondary">Cancel</button><button
+                    class="primary">Save adjustment</button></div>
+            <p id="editError" role="alert"></p>
+        </form>
+    </dialog>
+    <script src="./config.js"></script>
+    <script type="module" src="./app.js"></script>
+</body>
+
+</html>
