@@ -24,13 +24,21 @@
     <label id="productFlashField" class="hidden">Special price (RM)<input id="productFlash" type="number" min="0.01" step="0.01"></label>
     <label class="switch"><input id="productBuy5" type="checkbox"> <span>Include in <span id="productBuyFreeLabel">Buy X Free Y</span></span></label>
     <details>
-      <summary>Buy X Free Y quantities</summary>
+      <summary>Flash Sale settings</summary>
+      <p id="productCampaignState" role="status"></p>
+      <label>Flash Sale offer<select id="productCampaignOffer" form="productCampaignForm">
+        <option value="flash">Flash Sale prices</option><option value="buy5">Buy X Free Y</option>
+      </select></label>
       <div class="admin-form-grid">
         <label>Buy quantity<input id="productCampaignBuy" form="productCampaignForm" type="number" min="1" max="1999" step="1" required></label>
         <label>Free quantity<input id="productCampaignFree" form="productCampaignForm" type="number" min="1" max="1999" step="1" required></label>
       </div>
       <small class="muted">These quantities apply to every item in the campaign.</small>
-      <div class="actions"><button id="saveProductCampaign" type="submit" form="productCampaignForm" class="secondary">Save campaign quantities</button></div>
+      <div class="admin-toolbar">
+        <button id="startProductCampaign" type="button" class="primary">Start Flash Sale</button>
+        <button id="endProductCampaign" type="button" class="secondary">End Flash Sale</button>
+        <button id="saveProductCampaign" type="submit" form="productCampaignForm" class="secondary">Save campaign quantities</button>
+      </div>
       <p id="productCampaignStatus" role="status"></p>
     </details>
   </fieldset>
@@ -70,5 +78,5 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=item-campaign-quantities"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=shared-campaign-controls"></script>
 </body></html>

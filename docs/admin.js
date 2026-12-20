@@ -50,7 +50,10 @@ function renderPending(message=''){
   $('checkAdmin').disabled=busy||!pending||!access.valid();
   $('newProduct').disabled=frozen();$('saveProduct').disabled=frozen();$('saveStock').disabled=frozen();
   $('openPromotions').disabled=frozen();
-  $('saveProductCampaign').disabled=frozen();
+  for(const id of ['saveProductCampaign','startProductCampaign','productCampaignOffer','productCampaignBuy','productCampaignFree']){
+    $(id).disabled=frozen();
+  }
+  $('endProductCampaign').disabled=frozen()||flashCampaign.mode==='off';
 }
 function drawProducts(){
   const filtered=filterMerchandise(products,{query:$('adminSearch').value,category:$('filterCategory').value,collection:$('filterCollection').value,status:$('filterStatus').value});
@@ -107,12 +110,16 @@ function promotionRows(filtered=true) {
   ));
 }
 
+function campaignState(){
+  if(flashCampaign.mode==='off')return 'Flash Sale is off';
+  if(flashCampaign.mode==='flash')return 'Active offer: Flash Sale prices';
+  return 'Active offer: Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity;
+}
+
 function drawPromotionRows() {
   $('buyFreeFields').classList.toggle('hidden',$('bulkPromotion').value!=='buy5');
   $('specialPriceField').classList.toggle('hidden',$('bulkPromotion').value!=='flash');
-  $('campaignStatus').textContent=flashCampaign.mode==='off'?'Flash Sale is off':
-    flashCampaign.mode==='flash'?'Active offer: Flash Sale prices':
-      'Active offer: Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity;
+  $('campaignStatus').textContent=campaignState();
   $('startCampaign').disabled=frozen();
   $('endCampaign').disabled=frozen()||flashCampaign.mode==='off';
   $('campaignBuy').disabled=frozen();$('campaignFree').disabled=frozen();
@@ -146,20 +153,24 @@ $('openPromotions').onclick=()=>{
 };
 $('startCampaign').onclick=()=>saveCampaign($('bulkPromotion').value);
 $('endCampaign').onclick=()=>saveCampaign('off');
+$('startProductCampaign').onclick=()=>saveCampaign($('productCampaignOffer').value,true);
+$('endProductCampaign').onclick=()=>saveCampaign('off',true);
 $('productCampaignForm').onsubmit=event=>{
   event.preventDefault();
-  return saveCampaign(flashCampaign.mode,true);
+  return saveCampaign(flashCampaign.mode,true,true);
 };
-function showProductCampaign(){
+function showProductCampaign(syncOffer=true){
+  $('productCampaignState').textContent=campaignState();
+  if(syncOffer)$('productCampaignOffer').value=flashCampaign.mode==='buy5'?'buy5':'flash';
   $('productCampaignBuy').value=flashCampaign.buy_quantity;
   $('productCampaignFree').value=flashCampaign.free_quantity;
   $('productBuyFreeLabel').textContent='Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity+' (same item code)';
 }
-async function saveCampaign(mode,fromEditor=false){
+async function saveCampaign(mode,fromEditor=false,quantitiesOnly=false){
   if(frozen()||!access.valid())return;
   const message=$(fromEditor?'productCampaignStatus':'campaignError');
   let buy=flashCampaign.buy_quantity,free=flashCampaign.free_quantity;
-  if(fromEditor||mode==='buy5'){
+  if(quantitiesOnly||mode==='buy5'){
     const buyInput=$(fromEditor?'productCampaignBuy':'campaignBuy');
     const freeInput=$(fromEditor?'productCampaignFree':'campaignFree');
     if(!buyInput.reportValidity()||!freeInput.reportValidity())return;
@@ -172,7 +183,7 @@ async function saveCampaign(mode,fromEditor=false){
     flashCampaign=await rpc('pos_admin_flash_campaign',{
       ...access.auth(),p_mode:mode,p_buy:buy,p_free:free,p_version:flashCampaign.version,
     });
-    if(fromEditor)message.textContent='Campaign quantities saved.';
+    if(quantitiesOnly)message.textContent='Campaign quantities saved.';
   }catch(error){
     if(access.valid()){
       try{flashCampaign=await rpc('pos_flash_campaign',{p_token:shopToken});}catch{}
@@ -180,7 +191,7 @@ async function saveCampaign(mode,fromEditor=false){
     message.textContent=error.message;
   }finally{
     busy=false;
-    if(fromEditor)showProductCampaign();
+    if(fromEditor)showProductCampaign(!quantitiesOnly);
     drawPromotionRows();
     renderPending();
   }
