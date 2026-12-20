@@ -59,7 +59,12 @@ function pricing(){
 function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=busy||pending;$('cartCount').textContent=p.count;
  $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div class="order-item">'+photoMarkup(l.code,true)+'<div><b>'+esc(l.code)+'</b>'+(l.price_cents==null?'':'<small>'+money(l.price_cents)+'</small>')+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
  const automaticOption=!pending&&!$('gacha').checked;
- $('promo').innerHTML=(automaticOption?'<option value="auto">Automatic (best savings)</option>':'')+p.opts.map(o=>'<option value="'+o.id+'">'+esc(o.label)+(o.discount>0?' · Save '+money(o.discount):'')+'</option>').join('');$('promo').value=automaticOption&&p.automatic?'auto':p.selected;
+ $('promo').innerHTML=(automaticOption?'<option value="auto">Use best eligible promotion</option>':'')+p.opts.map(option=>{
+  const savings=option.discount>0?' · Save '+money(option.discount):'';
+  const autoApplied=automaticOption&&p.automatic&&option.id===p.selected&&option.discount>0?' · Auto':'';
+  return '<option value="'+option.id+'">'+esc(option.label)+savings+autoApplied+'</option>';
+ }).join('');
+ $('promo').value=p.selected;
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
  $('promoRecommendation').textContent=pending?'Promotion saved with pending transaction.':p.count?(p.recommended.discount>0?'Best saving: '+p.recommended.label+' · Save '+money(p.recommended.discount):'No eligible discount for this basket.'):'';
  $('promoRecommendation').classList.toggle('hidden',!p.count);
@@ -77,7 +82,7 @@ $('cartLines').addEventListener('click',e=>{const b=e.target.closest('[data-acti
 for(const id of ['search','category','year'])$(id).addEventListener(id==='search'?'input':'change',drawCatalog);
 $('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelection.select($('promo').value,lines(),$('gacha').checked);drawCart()};
 $('clear').onclick=()=>{if(busy||checkoutSession.pending)return;if(cart.size&&!confirm('Clear current basket?'))return;cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCart();drawCatalog()};
-$('gacha').onchange=()=>{if(busy||checkoutSession.pending)return;if(cart.size&& !confirm('Changing sale mode clears the basket. Continue?')){$('gacha').checked=!$('gacha').checked;return;}cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCatalog();drawCart();if($('gacha').checked)notice('Record actual awarded prizes only. One roll is RM5. Probabilities: badge 68.5%, tattoo 10%, wristband 10%, bag 10%, scarf 1%, set 0.5%.');};
+$('gacha').onchange=()=>{if(busy||checkoutSession.pending)return;if(cart.size&& !confirm('Changing sale mode clears the basket. Continue?')){$('gacha').checked=!$('gacha').checked;return;}cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCatalog();drawCart();};
 $('payment').onchange=drawCart;$('received').oninput=drawCart;
 $('day').value=sessionStorage.getItem('campDay')||'1';$('cashier').value=sessionStorage.getItem('cashier')||'';
 restorePending();

@@ -142,7 +142,7 @@ try{
   await browser.snapshot('320-admin-locked');checks.push('server expiry and explicit Lock Admin revoke access');
   await browser.navigate('/index.html');await waitFor("document.querySelectorAll('.product').length===6");
   assert.equal(await evaluate("document.querySelector('[data-code=\"UI-NEW\"]')===null"),true);
-  assert.equal(await evaluate("document.getElementById('promo').value"),'auto');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'none');
   assert.equal(await evaluate("document.querySelector('#approvePromotion')===null"),true);
   checks.push('cashier still opens normally with simple promotions and hidden inactive inventory');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);

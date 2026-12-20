@@ -108,7 +108,16 @@ try{
   assert.match(await evaluate("document.getElementById('connection').textContent"),/DEMO/);
   await evaluate("window.confirm=()=>true; document.getElementById('cashier').value='Fictional browser counter'; for(let i=0;i<5;i++)document.querySelector('[data-code=\"DEMO-B01\"]').click()");
   assert.equal(await evaluate("document.getElementById('total').textContent"),'RM27.00');
-  assert.equal(await evaluate("document.getElementById('promo').value"),'auto');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
+  assert.match(await evaluate("document.getElementById('promo').selectedOptions[0].textContent"),/Auto/);
+  await evaluate("for(let i=0;i<2;i++)document.querySelector('.product[data-code=\"DEMO-S01\"]').click()");
+  assert.equal(await evaluate("document.getElementById('promo').value"),'scarf');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM65.00');
+  await click('.product[data-code="DEMO-S01"]');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'scarf');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM78.00');
+  await evaluate("for(let i=0;i<3;i++)document.querySelector('#cartLines [data-action=minus][data-code=\"DEMO-S01\"]').click()");
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.equal(await evaluate("document.querySelector('#approvePromotion, #promoApprovalStatus, #useRecommended')"),null);
   assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
   await evaluate("document.getElementById('promo').value='none';document.getElementById('promo').dispatchEvent(new Event('change'));document.querySelector('[data-code=\"DEMO-B01\"]').click()");
@@ -121,7 +130,8 @@ try{
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
   await evaluate("document.getElementById('promo').value='auto';document.getElementById('promo').dispatchEvent(new Event('change'))");
-  assert.equal(await evaluate("document.getElementById('promo').value"),'auto');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
+  assert.match(await evaluate("document.getElementById('promo').selectedOptions[0].textContent"),/Auto/);
   assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
   await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
@@ -171,6 +181,10 @@ try{
       for(const [code,qty] of ${JSON.stringify(items)})for(let i=0;i<qty;i++)document.querySelector('[data-code="'+code+'"]').click();
     })()`);
     assert.equal(await evaluate("document.getElementById('total').textContent"),total);
+    if(gacha) {
+      assert.equal(await evaluate("document.getElementById('promo').value"),'gacha');
+      assert.doesNotMatch(await evaluate("document.getElementById('notice').textContent"),/Probabilities:/);
+    }
     assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
     await click('#complete');
     await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales.length==="+(previous+1)+" && document.getElementById('cartCount').textContent==='0'");
