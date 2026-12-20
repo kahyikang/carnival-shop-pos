@@ -193,7 +193,22 @@ $('inventorySearch').oninput=drawInventory;
 $('stockRows').onclick=e=>{const b=e.target.closest('[data-edit]');if(!b)return;editProduct=products.find(x=>x.code===b.dataset.edit);$('editName').textContent=editProduct.code+' · '+editProduct.name;$('editQty').value=editProduct.stock;$('editPrice').value=editProduct.price_cents==null?'':editProduct.price_cents/100;$('editCost').value=editProduct.cost_cents==null?'':editProduct.cost_cents/100;$('editFlash').value=editProduct.flash_price_cents==null?'':editProduct.flash_price_cents/100;$('editPending').checked=!!editProduct.pending;$('editBuy5').checked=!!editProduct.buy5_enabled;$('editReason').value='';$('adminPin').value='';$('editError').textContent='';$('editDialog').showModal()};
 $('closeEdit').onclick=()=>$('editDialog').close();
 $('editForm').onsubmit=async(e)=>{e.preventDefault();const cents=id=>$(id).value===''?null:Math.round(Number($(id).value)*100);const args={p_code:editProduct.code,p_stock:Number($('editQty').value),p_price:cents('editPrice'),p_cost:cents('editCost'),p_flash:cents('editFlash'),p_pending:$('editPending').checked,p_buy5:$('editBuy5').checked,p_reason:$('editReason').value,p_expected_stock:editProduct.stock};try{if(online)await rpc('pos_adjust',{p_token:token,p_admin:$('adminPin').value,...args});else{Object.assign(editProduct,{stock:args.p_stock,price_cents:args.p_price,cost_cents:args.p_cost,flash_price_cents:args.p_flash,pending:args.p_pending,buy5_enabled:args.p_buy5});saveDemoState({products,sales:getDemoState().sales})}$('editDialog').close();await refreshStock(true);notice('Stock adjustment recorded.')}catch(err){$('editError').textContent=err.message}};
-async function loadSales(){try{sales=online?await rpc('pos_sales',{p_token:token}):getDemoState().sales;drawSales();drawReports();}catch(e){notice(e.message,true)}}
+let salesRead=0,lastSalesRead=0;
+async function loadSales(){
+ const read=++salesRead,session=token;
+ try{
+  const latest=online?await rpc('pos_sales',{p_token:session}):getDemoState().sales;
+  if(session!==token)return null;
+  if(!Array.isArray(latest))throw Error('The sales response could not be read.');
+  if(read>lastSalesRead){
+   sales=latest;lastSalesRead=read;drawSales();drawReports();
+  }
+  return latest;
+ }catch(error){
+  if(session===token&&read>lastSalesRead)notice(error.message,true);
+  return null;
+ }
+}
 function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(new Date(s.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(promotionLabel(s.promotion))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
 $('historyDay').onchange=drawSales;$('historySearch').oninput=drawSales;
 const cancelSaleDialog=$('cancelSaleDialog');
@@ -249,7 +264,24 @@ function drawReports(){let completed=sales.filter(s=>s.status==='completed'),rev
  let counts={};for(let s of completed)for(let l of s.lines)counts[l.code]=(counts[l.code]||0)+l.quantity;$('topItems').innerHTML=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([c,n])=>'<div class="top-line"><span>'+esc(c)+'</span><b>'+n+' sold</b></div>').join('')||'<p class="muted">No sales yet.</p>';}
 function csv(name,rows){const safe=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+rows.map(r=>r.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
 $('stockCsv').onclick=()=>csv('carnival-stock.csv',[['Code','Item','Category','Opening','Available','Price RM','Pending'],...products.map(p=>[p.code,p.name,p.category,p.opening_stock,p.stock,p.price_cents==null?'':p.price_cents/100,p.pending])]);
-$('salesCsv').onclick=()=>csv('carnival-sales.csv',[['Transaction','Time','Camp day','Cashier','Payment','Promotion','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM'],...sales.flatMap(s=>s.lines.map((l,i)=>[s.id,s.created_at,s.camp_day,s.cashier,s.payment,s.promotion,s.status,i===0?s.subtotal_cents/100:'',i===0?s.discount_cents/100:'',i===0?s.total_cents/100:'',l.code,l.name,l.quantity,l.price_cents/100]))]);
+$('salesCsv').onclick=async()=>{
+ const button=$('salesCsv'),error=$('salesExportError');
+ if(button.disabled)return;
+ button.disabled=true;
+ error.hidden=true;
+ try{
+  const latest=await loadSales();
+  if(!latest)throw Error('Sales could not be refreshed.');
+  csv('carnival-sales.csv',[
+   ['Transaction','Time','Camp day','Cashier','Payment','Promotion','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM'],
+   ...latest.flatMap(s=>s.lines.map((l,i)=>[s.id,s.created_at,s.camp_day,s.cashier,s.payment,s.promotion,s.status,i===0?s.subtotal_cents/100:'',i===0?s.discount_cents/100:'',i===0?s.total_cents/100:'',l.code,l.name,l.quantity,l.price_cents/100])),
+  ]);
+ }catch{
+  error.hidden=false;
+ }finally{
+  button.disabled=false;
+ }
+};
 document.querySelector('.tabs').onclick=async e=>{let b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));for(let id of ['checkout','inventory','sales','reports'])$(id).classList.toggle('hidden',id!==b.dataset.tab);if(b.dataset.tab==='sales'||b.dataset.tab==='reports')await loadSales();if(b.dataset.tab==='inventory')await refreshStock(true)};
 $('refreshReports').onclick=async()=>{await refreshStock(true);await loadSales()};
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';if(online&&new URLSearchParams(location.search).get('open')==='gacha'){location.replace('./gacha.html');return;}showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};

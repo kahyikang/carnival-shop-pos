@@ -75,7 +75,7 @@ try{
   // Requests outside this isolated preview are blocked before they leave Chrome.
   await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},sessionId);
   const exportDirectory=await mkdtemp(join(artifacts,'exports-'));
-  await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:exportDirectory,eventsEnabled:true});
+  await send('Browser.setDownloadBehavior',{behavior:'allowAndName',downloadPath:exportDirectory,eventsEnabled:true});
   const evaluate=async expression=>{
     const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);
     if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));
@@ -99,10 +99,12 @@ try{
     await writeFile(join(artifacts,name+'.png'),Buffer.from(data,'base64'));
   };
   const download=async(selector,name)=>{
+    const previous=new Set(downloads.keys());
     await click(selector);
     for(let i=0;i<100;i++){
-      if([...downloads.values()].some(item=>item.name===name&&item.state==='completed')){
-        const bytes=await readFile(join(exportDirectory,name));
+      const downloaded=[...downloads].find(([guid,item])=>!previous.has(guid)&&item.name===name&&item.state==='completed');
+      if(downloaded){
+        const bytes=await readFile(join(exportDirectory,downloaded[0]));
         assert.deepEqual([...bytes.subarray(0,3)],[0xef,0xbb,0xbf],'CSV should include its UTF-8 BOM');
         return parseCsv(bytes.toString('utf8'));
       }
@@ -311,7 +313,10 @@ try{
       window.fetch=async(url,options)=>{
         const name=String(url).split('/').pop(),args=JSON.parse(options.body);
         if(name==='pos_stock')return Response.json(products);
-        if(name==='pos_sales')return Response.json(JSON.parse(sessionStorage.getItem('mockSales')||'[]'));
+        if(name==='pos_sales'){
+          if(window.mockSalesOffline)return Response.json({message:'Fictional sales connection failed'},{status:503});
+          return Response.json(JSON.parse(sessionStorage.getItem('mockSales')||'[]'));
+        }
         if(name==='pos_checkout'){
           const sales=JSON.parse(sessionStorage.getItem('mockSales')||'[]');
           let sale=sales.find(s=>s.id===args.p_id);
@@ -352,6 +357,29 @@ try{
   assert.equal(await evaluate("document.getElementById('day').value"),'2');
   checks.push('Malaysian midnight selects the camp day and a pending sale keeps its original day on retry');
   checks.push('unreadable online response, frozen saved basket, page reload, same-ID recovery');
+  await click('[data-tab="sales"]');
+  await waitFor("document.querySelectorAll('.sale-card').length===1");
+  await evaluate(`(()=>{
+    const sales=JSON.parse(sessionStorage.getItem('mockSales'));
+    const oldSale=sales[0];
+    oldSale.status='cancelled';
+    sales.unshift({...oldSale,id:'fictional-second-counter',status:'completed',cashier:'Second cashier'});
+    sessionStorage.setItem('mockSales',JSON.stringify(sales));
+    window.mockSalesOffline=true;
+  })()`);
+  const previousDownloads=downloads.size;
+  await click('#salesCsv');
+  await waitFor("!document.getElementById('salesExportError').hidden && !document.getElementById('salesCsv').disabled");
+  assert.equal(downloads.size,previousDownloads);
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  await evaluate('window.mockSalesOffline=false');
+  const latestExport=await download('#salesCsv','carnival-sales.csv');
+  assert.deepEqual(latestExport.rows.map(row=>[row.Transaction,row.Status]),[
+    ['fictional-second-counter','completed'],[id,'cancelled'],
+  ]);
+  assert.equal(await evaluate("document.getElementById('salesExportError').hidden"),true);
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),2);
+  checks.push('sales export reads new sales and cancellations from another cashier and blocks stale downloads on refresh failure');
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   const report={checks,exports:exportSummary,externalRequests:blocked.length,runtimeErrors:errors.length};
   await writeFile(join(artifacts,'results.json'),JSON.stringify(report,null,2));
