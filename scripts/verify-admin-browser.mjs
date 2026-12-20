@@ -139,6 +139,7 @@ try{
   await evaluate("document.getElementById('promotionCategory').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.querySelectorAll('#promotionItems .promotion-item').length"),1);
   assert.match(await evaluate("document.getElementById('promotionItems').textContent"),/DEMO-B01.*RM6.00/s);
+  assert.match(await evaluate("document.getElementById('promotionItems').textContent"),/Available: 120/);
   await fill({promotionCategory:'',specialPrice:'3.50'});
   await evaluate("document.getElementById('promotionCategory').dispatchEvent(new Event('change'))");
   await click('#selectEligible');
@@ -161,6 +162,22 @@ try{
   await waitFor("document.getElementById('campaignStatus').textContent==='Flash Sale is off'");
   await click('#promotionsDialog [data-close]');
   checks.push('Admin sets a custom Buy X Free Y offer and ends the campaign');
+  await click(action('UI-NEW','edit'));
+  assert.match(await evaluate("document.getElementById('productBuyFreeLabel').textContent"),/Buy 3 Free 2/);
+  assert.equal(await evaluate("document.getElementById('productFlash').disabled"),true);
+  await fill({productFlashEnabled:true,productFlash:'3.75',productBuy5:true});
+  await submit('productForm');
+  await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
+  assert.equal((await sqlRow('UI-NEW')).flash_price_cents,375);
+  assert.equal((await sqlRow('UI-NEW')).buy5_enabled,true);
+  await click(action('UI-NEW','edit'));
+  assert.equal(await evaluate("document.getElementById('productFlash').value"),'3.75');
+  await fill({productFlashEnabled:false,productBuy5:false});
+  await submit('productForm');
+  await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
+  assert.equal((await sqlRow('UI-NEW')).flash_price_cents,null);
+  assert.equal((await sqlRow('UI-NEW')).buy5_enabled,false);
+  checks.push('merchandise editor saves and removes a special price and per-item Buy X Free Y participation');
   assert.equal((await sqlRow('DEMO-T01')).buy5_enabled,true);
   checks.push('filter Flash Sale products and apply a custom price in bulk while held or inactive items stay unavailable');
 
