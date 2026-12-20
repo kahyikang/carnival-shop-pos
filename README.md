@@ -115,7 +115,7 @@ Use fictional inventory in isolated local PostgreSQL. `npm test` checks pricing,
 - Where source-row references matched the old original stock workbook, recorded unit cost was carried over. Other cost is unknown, including assembled sets. Reported opening cost is partial, not proof of break-even.
 - Stale 'stock to confirm' notes for products already assigned updated codes are not imported a second time. Extra 2016 two loose badges remain unresolved.
 - Buy 5 Free 1 is conservatively calculated for six of the same product code (five paid + one free), only when admin enables that product and recorded cost does not exceed its effective selling price. Confirm if 'same type' means category instead.
-- All RM6 merchandise can participate in Mix & Match; scarf bundle applies only to scarves, not T-shirts. Bulk is strictly above RM250. Flash prices follow the original plan; no below-cost flash sale.
+- All RM6 merchandise can participate in Mix & Match. Eligible RM20 scarves are two for RM35 or three for RM50. Bulk applies above RM250. Flash prices follow the original plan and require confirmed cost.
 - Price and stock adjustments, including unblocking pending items, need a reason and admin passphrase. After the approved migration and frontend deployment, add new products through Admin with a verified unique code and initial quantity.
 
 ## Project structure

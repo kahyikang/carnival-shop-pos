@@ -46,3 +46,16 @@ Flash and Buy 5 Free 1 keep their approved prices, eligibility and cost floors. 
 `npm.cmd run start:local` starts a private loopback HTTP server and fresh PostgreSQL database at http://127.0.0.1:8002. The terminal prints generated fictional shop/admin PINs for that run. Open `/admin.html`; verify shop access if requested, then unlock Admin. The server uses only its own temporary database and never reads `docs/config.js` or environment connection strings. Ctrl+C stops it and removes its fictional database. `-- --port=8003` selects another port when needed.
 
 `npm.cmd run test:all` runs the regression tests, original SQL tests, migration/compatibility tests, existing cashier browser tests and the Admin browser tests against real local PostgreSQL. Browser requests to other hosts are blocked. Artifacts under `artifacts/` are ignored by Git. Hosted Supabase transport remains outside this local test scope and deferred.
+
+## Scarf bundle price correction
+
+For an existing project, apply `002_scarf_bundle.sql` in the Supabase SQL Editor after approval. It replaces the bundle calculation and works with either the original checkout or the Admin migration. Existing sales keep their recorded totals, including when a cashier retries an already completed sale.
+
+Pause checkout while applying the SQL and publishing the matching frontend. A browser and database on different versions will disagree on some scarf totals. Verify the database calculation with this read-only query, then have cashiers refresh the site before resuming:
+
+```sql
+select 4000 - pos_private.bundle(2, 'scarf') as two_scarves_sen,
+       6000 - pos_private.bundle(3, 'scarf') as three_scarves_sen;
+```
+
+Expect `3500` and `5000`. Use the migration file for the live update. Fresh local databases already have the new calculation in `db/schema.sql`.

@@ -53,6 +53,27 @@ test('existing SQL functions with isolated fictional inventory', {timeout:60000}
   const stock=async code=>(await admin.query('select stock from pos_private.products where code=$1',[code])).rows[0].stock;
   const count=async(table,id)=>(await admin.query('select count(*)::int as n from pos_private.'+table+' where '+(table==='sales'?'id':'sale_id')+'=$1',[id])).rows[0].n;
 
+  await t.test('scarf migration accepts corrected totals and preserves completed sale retries',async()=>{
+    const migration=await readFile(new URL('../../db/migrations/002_scarf_bundle.sql',import.meta.url),'utf8');
+    const previous=migration.replace('d[i-3+1]+1000','d[i-3+1]+1200');
+    assert.notEqual(previous,migration);
+    await admin.query(previous);
+    const code=await product({stock:12,price:2000,cost:1200,category:'Scarves'});
+    const oldQuote=request([{code,qty:3}],4800,{p_promotion:'scarf'});
+    const recorded=await checkout(cashierA,tokenA,oldQuote);
+
+    await admin.query(migration);
+    await admin.query(migration);
+    assert.deepEqual(await checkout(cashierA,tokenA,oldQuote),recorded);
+    await assert.rejects(checkout(cashierA,tokenA,{...oldQuote,p_id:crypto.randomUUID()}),/Price or promotion changed/);
+    assert.equal(await stock(code),9);
+    for(const [qty,total] of [[2,3500],[3,5000]]){
+      const sale=request([{code,qty}],total,{p_promotion:'scarf'});
+      assert.equal((await checkout(cashierA,tokenA,sale)).total_cents,total);
+    }
+    assert.equal(await stock(code),4);
+  });
+
   await t.test('two cashiers competing for the last unit produce one sale',async()=>{
     const code=await product({stock:1}),a=request([{code,qty:1}],600),b=request([{code,qty:1}],600);
     const results=await Promise.allSettled([checkout(cashierA,tokenA,a),checkout(cashierB,tokenB,b)]);
@@ -119,7 +140,7 @@ test('existing SQL functions with isolated fictional inventory', {timeout:60000}
   await t.test('existing mix, scarf, bulk, flash and buy-five rules stay server-authoritative',async()=>{
     const cases=[
       [{stock:20},10,'mix',5000],
-      [{stock:5,price:2000,cost:1200,category:'Scarves'},3,'scarf',4800],
+      [{stock:5,price:2000,cost:1200,category:'Scarves'},3,'scarf',5000],
       [{stock:30,price:1000},25,'bulk',null],
       [{stock:30,price:1000},26,'bulk',24700],
       [{stock:5,flash:500},2,'flash',1000],

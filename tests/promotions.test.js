@@ -11,8 +11,8 @@ test('largest eligible saving is selected immediately in automatic mode', () => 
   const quote = selection.quote(lines);
   assert.equal(quote.recommended.id, 'scarf');
   assert.equal(quote.selected, 'scarf');
-  assert.equal(quote.disc, 1200);
-  assert.equal(quote.total, quote.sub - 1200);
+  assert.equal(quote.disc, 1000);
+  assert.equal(quote.total, quote.sub - 1000);
   assert.equal(quote.automatic, true);
 });
 
@@ -41,7 +41,7 @@ test('automatic mode follows the greatest saving as the basket changes', () => {
   assert.equal(selection.quote([badge(5)]).selected, 'mix');
   const quote = selection.quote([badge(5), scarf(3)]);
   assert.equal(quote.selected, 'scarf');
-  assert.equal(quote.disc, 1200);
+  assert.equal(quote.disc, 1000);
   assert.equal(quote.automatic, true);
 });
 
@@ -59,7 +59,7 @@ test('an ineligible manual promotion falls back to the best eligible option', ()
   selection.select('mix', [badge(5), scarf(3)]);
   const quote = selection.quote([badge(2), scarf(3)]);
   assert.equal(quote.selected, 'scarf');
-  assert.equal(quote.disc, 1200);
+  assert.equal(quote.disc, 1000);
   assert.equal(quote.automatic, true);
 });
 

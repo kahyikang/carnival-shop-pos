@@ -115,7 +115,7 @@ try{
   assert.equal(await evaluate("document.getElementById('total').textContent"),'RM65.00');
   await click('.product[data-code="DEMO-S01"]');
   assert.equal(await evaluate("document.getElementById('promo').value"),'scarf');
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM78.00');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM80.00');
   await evaluate("for(let i=0;i<3;i++)document.querySelector('#cartLines [data-action=minus][data-code=\"DEMO-S01\"]').click()");
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.equal(await evaluate("document.querySelector('#approvePromotion, #promoApprovalStatus, #useRecommended')"),null);

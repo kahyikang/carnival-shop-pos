@@ -10,7 +10,7 @@ export const promotionCases=[
     line(1),line(1,{category:'Bags',code:'TEST-B'}),line(1,{category:'Wristbands',code:'TEST-C'}),
     line(2,{category:'Tattoo stickers',code:'TEST-D'}),line(2,{price:500,code:'TEST-E'})],300),
   example('mix excludes other prices','mix',[line(2),line(1,{price:500,code:'TEST-B'})],0),
-  ...[[1,0],[2,500],[3,1200],[4,1200],[5,1700],[6,2400]]
+  ...[[1,0],[2,500],[3,1000],[4,1000],[5,1500],[6,2000]]
     .map(([qty,discount])=>example('scarf quantity '+qty,'scarf',[line(qty,{price:2000,category:'Scarves'})],discount)),
   example('scarf excludes T-shirts','scarf',[line(3,{price:2000,category:'T-shirts'})],0),
   example('scarf excludes other scarf prices','scarf',[line(3,{price:1800,category:'Scarves'})],0),

@@ -98,7 +98,7 @@ for i in 1..n loop
     if i>=10 then d[i+1]:=greatest(d[i+1],d[i-10+1]+1000);end if;
   else
     if i>=2 then d[i+1]:=greatest(d[i+1],d[i-2+1]+500);end if;
-    if i>=3 then d[i+1]:=greatest(d[i+1],d[i-3+1]+1200);end if;
+    if i>=3 then d[i+1]:=greatest(d[i+1],d[i-3+1]+1000);end if;
   end if;
 end loop; return d[n+1];
 end;

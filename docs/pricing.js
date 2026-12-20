@@ -13,7 +13,7 @@ export function options(lines) {
   return [
     {id:'none',label:'No promotion',discount:0},
     {id:'mix',label:'Mix & Match',discount:bundleDiscount(mix,[[3,100],[5,300],[10,1000]])},
-    {id:'scarf',label:'Scarf bundle',discount:bundleDiscount(scarf,[[2,500],[3,1200]])},
+    {id:'scarf',label:'Scarf bundle',discount:bundleDiscount(scarf,[[2,500],[3,1000]])},
     {id:'bulk',label:'Bulk purchase (over RM250)',discount:subtotal>25000?Math.round(subtotal*0.05):0},
     {id:'flash',label:'Flash sale',discount:flash},
     {id:'buy5',label:'Buy 5 Free 1 (same code)',discount:buy5},

@@ -1,6 +1,6 @@
-import {money} from './pricing.js';
+import {money} from './pricing.js?v=scarf-35-50';
 import {itemPhoto} from './item-photos.js?v=3';
-import {PromotionSelection} from './promotions.js';
+import {PromotionSelection} from './promotions.js?v=scarf-35-50';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
