@@ -8,13 +8,6 @@ const demo = config.localDemo === true || new URLSearchParams(location.search).g
 const rpc = createRpc(config);
 const storageKey = 'gachaAward:' + (demo ? 'demo' : config.supabaseUrl ?? 'unconfigured');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const slots = [
-  [58,[19,33,47,61,75,86]],
-  [69,[10,23,36,49,62,75,89]],
-  [81,[7,19,31,43,55,67,79,91]],
-  [93,[6,17,28,39,50,61,72,83,94]],
-].flatMap(([height,columns],row) => columns.map((left,index) =>
-  [left,height + ((index * 3 + row) % 5) - 2]));
 const demoPhotos = new Map([
   ['DEMO-S01','2018-S02'], ['DEMO-B01','2018-B01'], ['DEMO-B02','2018-B01a'],
   ['DEMO-T01','TS-FLAG'], ['DEMO-W01','2017-W01'], ['DEMO-G01','2019-G01'],
@@ -29,7 +22,6 @@ const icons = {
   bag:'<path fill="#137966" d="m8 8 16 0 5 19H3z"/><path fill="none" stroke="#ffe27b" stroke-width="2" d="M11 10q5-10 10 0m-8 4h6"/>',
 };
 let phase = 'loading';
-let visibleItems = [];
 let sound = false;
 let audio;
 
@@ -83,51 +75,37 @@ function illustration(category) {
   return svg;
 }
 
-function capsule(item) {
+function capsule(item, showPhoto) {
   const element = document.createElement('div');
   element.className = 'capsule';
-  if (!item) {
-    element.classList.add('empty-capsule');
-    return element;
-  }
   element.dataset.code = item.code;
   element.dataset.category = item.category;
-  element.append(artwork(item));
+  element.title = item.code + ' · ' + item.name;
+  if (showPhoto) {
+    element.append(artwork(item));
+  } else {
+    const code = document.createElement('span');
+    code.className = 'capsule-code';
+    code.textContent = item.code;
+    element.append(code);
+  }
   return element;
 }
 
-function renderCapsules(pool, selected) {
+function renderCapsules(pool) {
   const categories = [...pool.values()].filter(items=>items.length>0);
   const items = [];
-  const usedPhotos = new Set();
   const rounds = Math.max(0,...categories.map(category=>category.length));
-  for (let index=0;index<rounds&&items.length<slots.length;index++) {
+  for (let index=0;index<rounds;index++) {
     for (const category of categories) {
-      const item = category[index];
-      if (!item || items.length===slots.length) continue;
-      const key = prizePhoto(item) ?? item.code;
-      if (usedPhotos.has(key)) continue;
-      usedPhotos.add(key);
-      items.push(item);
+      if (category[index]) items.push(category[index]);
     }
   }
-  // Keep the board in place when the winner is already visible.
-  if (selected && !items.some(item=>item.code===selected.code)) {
-    const sharedPhoto=items.findIndex(item=>prizePhoto(item)&&prizePhoto(item)===prizePhoto(selected));
-    if (sharedPhoto!==-1) items[sharedPhoto]=selected;
-    else if (items.length<slots.length) items.push(selected);
-    else items[Math.floor(slots.length/2)]=selected;
-  }
-  visibleItems = categories.length ? Array(slots.length).fill(null) : [];
-  for (const [index,item] of items.entries()) {
-    const slot = items.length===1 ? 4 : Math.round(index*(slots.length-1)/(items.length-1));
-    visibleItems[slot] = item;
-  }
-  $('capsules').replaceChildren(...visibleItems.map((item,index) => {
-    const element = capsule(item);
-    if (!item) element.dataset.category = prizes[index%prizes.length].id;
-    const [x,y] = slots[index];
-    Object.assign(element.style,{left:x+'%',top:y+'%'});
+  const usedPhotos = new Set();
+  $('capsules').replaceChildren(...items.map((item,index) => {
+    const photo = prizePhoto(item);
+    const element = capsule(item, !photo || !usedPhotos.has(photo));
+    if (photo) usedPhotos.add(photo);
     element.style.setProperty('--delay', -index/4+'s');
     return element;
   }));
@@ -193,30 +171,39 @@ async function moveClaw(points, duration) {
 }
 
 async function catchCapsule(selected) {
-  const index = visibleItems.findIndex(item => item?.code === selected.code);
-  const [x,y] = slots[index];
-  const target = $('capsules').children[index];
+  const glass = $('glass');
+  const target = [...$('capsules').children].find(ball=>ball.dataset.code===selected.code);
+  if (!target) throw Error('Selected capsule is missing.');
+  const stage = glass.getBoundingClientRect();
+  const ball = target.getBoundingClientRect();
+  const x = 100 * (ball.left + ball.width / 2 - stage.left - glass.clientLeft) / glass.clientWidth;
+  const y = 100 * (ball.top + ball.height / 2 - stage.top - glass.clientTop) / glass.clientHeight;
   const claw = $('claw');
+  const home = 100 * claw.offsetTop / glass.clientHeight;
   claw.dataset.target = selected.code;
-  await moveClaw([[50,17],[18,17],[83,17],[x,17]],catchTiming.sweep);
+  await moveClaw([[50,home],[18,home],[83,home],[x,home]],catchTiming.sweep);
   claw.classList.add('open');
   target.classList.add('target');
   const width = target.offsetWidth;
-  const grabHeight = y - 100 * (claw.offsetHeight / 2 + width * .34) / $('glass').clientHeight;
-  await moveClaw([[x,17],[x,grabHeight]],catchTiming.descend);
+  const grabHeight = y - 100 * (claw.offsetHeight / 2 + width * .34) / glass.clientHeight;
+  await moveClaw([[x,home],[x,grabHeight]],catchTiming.descend);
   claw.classList.remove('open');
   tones([330,523]);
   if (!reducedMotion.matches) {
     await target.animate([
-      {transform:'translate(-50%,-50%) scale(1)'},
-      {transform:'translate(-50%,-50%) scale(1.13)'},
-      {transform:'translate(-50%,-50%) scale(1)'},
+      {transform:'scale(1)'},
+      {transform:'scale(1.13)'},
+      {transform:'scale(1)'},
     ],{duration:catchTiming.grip}).finished;
   }
   target.classList.remove('target');
+  const vacancy = document.createElement('span');
+  vacancy.className = 'capsule-vacancy';
+  target.before(vacancy);
+  if (target.querySelector('.capsule-code')) target.replaceChildren(artwork(selected));
   target.style.setProperty('--capture-width',width+'px');
   $('carried').append(target);
-  await moveClaw([[x,grabHeight],[x,19],[50,19],[50,39]],catchTiming.lift);
+  await moveClaw([[x,grabHeight],[x,home],[50,home],[50,39]],catchTiming.lift);
   await releaseCapsule(target);
 }
 
@@ -295,7 +282,7 @@ async function start() {
     const award = drawPrize(pool);
     sessionStorage.setItem(storageKey,JSON.stringify(award));
     selected = award;
-    renderCapsules(pool,selected);
+    renderCapsules(pool);
     setPhase('rolling','');
     tones([392,494,587]);
     await catchCapsule(selected);

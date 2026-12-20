@@ -45,6 +45,9 @@ try {
         if(name!=='pos_stock'||JSON.parse(options.body).p_token!=='fictional-shop')throw Error('Unexpected request');
         if(window.poolMode==='offline')throw Error('Fictional network failure');
         const products=${JSON.stringify(demoProducts)};
+        products.push(...Array.from({length:65},(_,i)=>({
+          code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,
+        })));
         return Response.json(window.poolMode==='missing'?products.filter(p=>p.category!=='Scarves'):products);
       };
       crypto.getRandomValues=sample=>{sample[0]=0;return sample;};
@@ -64,7 +67,8 @@ try {
   await browser.reload();
   await waitFor("document.getElementById('start')?.disabled===false");
   assert.match(await evaluate("document.getElementById('stockStatus').textContent"),/Demo/);
-  assert.equal(await evaluate("document.querySelectorAll('#capsules .capsule').length"),30);
+  assert.equal(await evaluate("document.querySelectorAll('#capsules .capsule').length"),demoProducts.length);
+  assert.equal(await evaluate("document.querySelector('.pocket')"),null);
   await waitFor("document.querySelectorAll('#capsules img').length===7 && [...document.querySelectorAll('#capsules img')].every(img=>img.naturalWidth>0)");
   assert.equal(await evaluate("new Set([...document.querySelectorAll('#capsules img')].map(img=>img.src)).size"),7);
   await waitFor("document.querySelectorAll('[data-decal]:not([hidden]) img').length===6");
@@ -77,6 +81,18 @@ try {
   await evaluate("document.exitFullscreen()");
   await navigate('/gacha.html?mock=1');
   await waitFor("document.getElementById('start')?.disabled===false");
+  assert.deepEqual(await evaluate(`(() => {
+    const balls=[...document.querySelectorAll('#capsules .capsule')];
+    return balls.map(ball=>ball.dataset.code).sort();
+  })()`), [...demoProducts.map(item=>item.code),...Array.from({length:65},(_,i)=>'TEST-GACHA-'+i)].sort());
+  assert.equal(await evaluate(`(() => {
+    const glass=document.getElementById('glass').getBoundingClientRect();
+    return [...document.querySelectorAll('#capsules .capsule')].every(ball=>{
+      const b=ball.getBoundingClientRect();
+      return b.top>=glass.top&&b.bottom<=glass.bottom&&b.left>=glass.left&&b.right<=glass.right;
+    });
+  })()`),true);
+  await noOverflow('All eligible prizes at 320px');
   await evaluate(`window.capsuleSteps = {};
     window.startedAt=performance.now();
     new MutationObserver(() => {
