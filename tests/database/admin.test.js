@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createLocalDatabase,callLocalRpc} from '../../scripts/local-database.mjs';
+import {promotionCases} from '../fixtures/promotion-cases.js';
+import {readFile} from 'node:fs/promises';
+
+test('Admin migration and server-validated merchandise operations', {timeout:60000},async t=>{
+  const db=await createLocalDatabase({migrate:false});t.after(db.close);
+  const {owner,credentials}=db;
+  await owner.query("insert into pos_private.products(code,name,category,collection,opening_stock,stock,price_cents,cost_cents,pending) values('LEGACY','Original item','Badges','2026',10,10,600,null,false),('HELD','Pending item','Test','2026',3,3,null,null,true)");
+  const cashier=await db.connect({anon:true});
+  const shop=(await callLocalRpc(cashier,'pos_login',{p_pin:credentials.shopPin})).token;
+  const request=(extra={})=>({p_token:shop,p_id:crypto.randomUUID(),p_day:1,p_cashier:'Fictional cashier',p_payment:'Cash',p_promotion:'none',p_items:[{code:'LEGACY',qty:1}],p_expected_total:600,...extra});
+  const historic=request();await callLocalRpc(cashier,'pos_checkout',historic);
+  const before=(await owner.query("select jsonb_build_object('products',(select jsonb_agg(to_jsonb(p) order by code) from pos_private.products p),'sales',(select jsonb_agg(to_jsonb(s)) from pos_private.sales s),'lines',(select jsonb_agg(to_jsonb(l)) from pos_private.sale_lines l),'movements',(select jsonb_agg(to_jsonb(m)) from pos_private.movements m),'settings',(select jsonb_agg(to_jsonb(s)) from pos_private.settings s),'sessions',(select jsonb_agg(to_jsonb(s)) from pos_private.sessions s)) as value")).rows[0].value;
+  await db.applyMigration();await db.applyMigration();
+  const authentication={p_token:shop};
+  let token;
+  const login=async(label='Fictional supervisor')=>{
+    const result=await db.rpc('pos_admin_login',{...authentication,p_admin:credentials.adminPin,p_label:label});
+    assert.ok(result.token);return result.token;
+  };
+  token=await login();
+  const auth=()=>({...authentication,p_admin_token:token});
+  const products=async()=> (await db.rpc('pos_admin_products',auth())).products;
+  const row=async code=>(await products()).find(p=>p.code===code);
+  const mutate=async(action,code,data={},extra={})=>{
+    const current=action==='create'?null:await row(code);
+    const result=await db.rpc('pos_admin_mutate',{...auth(),p_id:crypto.randomUUID(),p_action:action,p_code:code,p_expected_version:current?.version??null,p_data:data,p_reason:'Fictional local test',...extra});
+    if(result.error)throw Error(result.error);
+    return result;
+  };
+
+  await t.test('migration preserves existing inventory, sales, movements, credentials and cashier sessions',async()=>{
+    const after=(await owner.query("select jsonb_build_object('products',(select jsonb_agg(to_jsonb(p)-'active'-'version'-'updated_at' order by code) from pos_private.products p),'sales',(select jsonb_agg(to_jsonb(s)) from pos_private.sales s),'lines',(select jsonb_agg(to_jsonb(l)) from pos_private.sale_lines l),'movements',(select jsonb_agg(to_jsonb(m)) from pos_private.movements m),'settings',(select jsonb_agg(to_jsonb(s)) from pos_private.settings s),'sessions',(select jsonb_agg(to_jsonb(s)) from pos_private.sessions s)) as value")).rows[0].value;
+    assert.deepEqual(after,before);assert.equal((await row('LEGACY')).version,1);assert.equal((await row('HELD')).active,true);
+    assert.equal((await callLocalRpc(cashier,'pos_checkout',historic)).id,historic.p_id);
+  });
+  await t.test('shop access alone and wrong or foreign admin access cannot mutate merchandise',async()=>{
+    await assert.rejects(db.rpc('pos_admin_products',{p_token:shop,p_admin_token:''}),/Administrator access expired/);
+    assert.ok((await db.rpc('pos_admin_login',{p_token:shop,p_admin:'fictional-wrong',p_label:''})).error);
+    const otherShop=(await db.rpc('pos_login',{p_pin:credentials.shopPin})).token;
+    await assert.rejects(db.rpc('pos_admin_products',{p_token:otherShop,p_admin_token:token}),/Administrator access expired/);
+    const current=await row('LEGACY');
+    await assert.rejects(db.rpc('pos_admin_mutate',{...auth(),p_admin_token:'',p_id:crypto.randomUUID(),p_action:'add_stock',p_code:'LEGACY',p_expected_version:current.version,p_data:{quantity:1},p_reason:'Unauthorized test'}),/Administrator access expired/);
+    assert.equal((await row('LEGACY')).stock,current.stock);
+    await assert.rejects(cashier.query('select * from pos_private.products'),/permission denied/);
+    await assert.rejects(cashier.query("update pos_private.products set stock=0 where code='LEGACY'"),/permission denied/);
+  });
+  await t.test('create supports new category/year, nullable cost/price and unique immutable codes',async()=>{
+    const created=await mutate('create','NEW',{name:'New fictional item',category:'New category',collection:'2027',stock:2});
+    assert.equal(created.product.price_cents,null);assert.equal(created.product.cost_cents,null);
+    assert.equal(created.product.pending,true);assert.equal(created.product.active,false);assert.equal(created.product.opening_stock,2);
+    const listed=await db.rpc('pos_admin_products',auth());assert.ok(listed.categories.includes('New category'));assert.ok(listed.collections.includes('2027'));
+    await assert.rejects(mutate('create','NEW',{name:'Duplicate',category:'Test',collection:'2027'}),/already exists/);
+    await assert.rejects(mutate('create','new',{name:'Duplicate case',category:'Test',collection:'2027'}),/already exists/);
+    await assert.rejects(mutate('edit','NEW',{code:'RENAMED'}),/Unexpected merchandise field/);
+    await assert.rejects(mutate('edit','NEW',{opening_stock:99}),/Unexpected merchandise field/);
+    await assert.rejects(owner.query("update pos_private.products set code='OTHER' where code='NEW'"),/immutable/);
+    await assert.rejects(owner.query("update pos_private.products set opening_stock=99 where code='NEW'"),/immutable/);
+  });
+  await t.test('unpriced merchandise stays pending and becomes sellable only after explicit valid changes',async()=>{
+    await assert.rejects(mutate('edit','NEW',{pending:false}),/Unpriced merchandise must remain pending/);
+    await mutate('edit','NEW',{price_cents:600,cost_cents:null,pending:false,note:'Confirmed fictional data'});
+    await mutate('set_active','NEW',{active:true});
+    const result=await db.rpc('pos_checkout',request({p_items:[{code:'NEW',qty:1}]}));assert.equal(result.status,'completed');
+    assert.equal((await row('NEW')).stock,1);assert.equal((await row('NEW')).opening_stock,2);
+    await mutate('add_stock','HELD',{quantity:2});
+    assert.equal((await row('HELD')).stock,5);assert.equal((await row('HELD')).price_cents,null);assert.equal((await row('HELD')).cost_cents,null);
+    assert.equal((await row('HELD')).pending,true);assert.equal((await row('HELD')).opening_stock,3);
+  });
+  await t.test('Add Stock and Reduce Stock require positive units and a reason, and never change opening stock',async()=>{
+    const opening=(await row('LEGACY')).opening_stock;
+    for(const quantity of [0,-1,1.5,'2',null])await assert.rejects(mutate('add_stock','LEGACY',{quantity}),/Invalid stock quantity/);
+    await assert.rejects(mutate('add_stock','LEGACY',{quantity:1},{p_reason:''}),/Invalid administrator request/);
+    const added=await mutate('add_stock','LEGACY',{quantity:4});assert.equal(added.product.stock,13);
+    const reduced=await mutate('reduce_stock','LEGACY',{quantity:2});assert.equal(reduced.product.stock,11);
+    await assert.rejects(mutate('reduce_stock','LEGACY',{quantity:12}),/Insufficient stock/);
+    assert.equal((await row('LEGACY')).opening_stock,opening);
+  });
+  await t.test('simultaneous duplicate adjustments and response recovery apply exactly once',async()=>{
+    const current=await row('LEGACY'),id=crypto.randomUUID();
+    const args={...auth(),p_id:id,p_action:'add_stock',p_code:'LEGACY',p_expected_version:current.version,p_data:{quantity:3},p_reason:'Fictional delivery'};
+    const [a,b]=await Promise.all([db.rpc('pos_admin_mutate',args),db.rpc('pos_admin_mutate',args)]);assert.deepEqual(a,b);
+    assert.equal((await row('LEGACY')).stock,current.stock+3);
+    assert.deepEqual(await db.rpc('pos_admin_request',{...auth(),p_id:id}),a);
+    assert.equal((await owner.query('select count(*)::int as n from pos_private.product_changes where request_id=$1',[id])).rows[0].n,1);
+    await assert.rejects(db.rpc('pos_admin_mutate',{...args,p_data:{quantity:4}}),/already used/);
+    assert.equal((await db.rpc('pos_admin_request',{...auth(),p_id:crypto.randomUUID()})).status,'unknown');
+  });
+  await t.test('concurrent administrators with different requests cannot overwrite a stale version',async()=>{
+    const current=await row('LEGACY'),otherToken=await login('Other local counter');
+    const args={...auth(),p_action:'add_stock',p_code:'LEGACY',p_expected_version:current.version,p_reason:'Concurrent local delivery'};
+    const results=await Promise.all([db.rpc('pos_admin_mutate',{...args,p_id:crypto.randomUUID(),p_data:{quantity:1}}),
+      db.rpc('pos_admin_mutate',{...args,p_admin_token:otherToken,p_id:crypto.randomUUID(),p_data:{quantity:2}})]);
+    assert.equal(results.filter(r=>r.status==='applied').length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);
+    const applied=results.find(r=>r.status==='applied');assert.equal((await row('LEGACY')).stock,applied.product.stock);
+    assert.match(results.find(r=>r.status==='rejected').error,/Product changed/);
+  });
+  await t.test('terminal rejected requests can be reconciled and replayed without a later stock change',async()=>{
+    const current=await row('NEW'),id=crypto.randomUUID();
+    const args={...auth(),p_id:id,p_action:'reduce_stock',p_code:'NEW',p_expected_version:current.version,p_data:{quantity:current.stock+10},p_reason:'Rejected fictional reduction'};
+    const rejected=await db.rpc('pos_admin_mutate',args);assert.equal(rejected.status,'rejected');
+    assert.deepEqual(await db.rpc('pos_admin_request',{...auth(),p_id:id}),rejected);
+    await mutate('add_stock','NEW',{quantity:20});
+    const after=await row('NEW');assert.deepEqual(await db.rpc('pos_admin_mutate',args),rejected);
+    assert.equal((await row('NEW')).stock,after.stock);
+    assert.equal((await owner.query('select count(*)::int as n from pos_private.product_changes where request_id=$1',[id])).rows[0].n,0);
+  });
+  await t.test('cashier sales, cancellation and metadata edits invalidate stale administrator versions',async()=>{
+    const current=await row('LEGACY');
+    const sale=request();await callLocalRpc(cashier,'pos_checkout',sale);
+    await assert.rejects(mutate('add_stock','LEGACY',{quantity:1},{p_expected_version:current.version}),/Product changed/);
+    const afterSale=await row('LEGACY');
+    await db.rpc('pos_cancel',{p_token:shop,p_admin:credentials.adminPin,p_id:sale.p_id,p_reason:'Fictional cancellation'});
+    await assert.rejects(mutate('edit','LEGACY',{name:'Stale label'},{p_expected_version:afterSale.version}),/Product changed/);
+    const first=await row('LEGACY');await mutate('edit','LEGACY',{name:'Current label'});
+    await assert.rejects(mutate('edit','LEGACY',{name:'Stale overwrite'},{p_expected_version:first.version}),/Product changed/);
+  });
+  await t.test('deactivation blocks an older cashier session, preserves sale replay and allows restoration',async()=>{
+    const sale=request();await callLocalRpc(cashier,'pos_checkout',sale);
+    const before=await row('LEGACY');await mutate('set_active','LEGACY',{active:false});
+    await assert.rejects(callLocalRpc(cashier,'pos_checkout',request()),/Unavailable stock/);
+    assert.equal((await callLocalRpc(cashier,'pos_checkout',sale)).id,sale.p_id);
+    await db.rpc('pos_cancel',{p_token:shop,p_admin:credentials.adminPin,p_id:sale.p_id,p_reason:'Fictional inactive refund'});
+    assert.equal((await row('LEGACY')).stock,before.stock+1);assert.equal((await row('LEGACY')).active,false);
+    await mutate('set_active','LEGACY',{active:true});
+  });
+  await t.test('deployed adjustment signature remains compatible, audited and safe to retry',async()=>{
+    const current=await row('LEGACY');
+    const args={p_token:shop,p_admin:credentials.adminPin,p_code:'LEGACY',p_stock:current.stock+2,p_price:current.price_cents,p_cost:current.cost_cents,p_pending:false,p_flash:null,p_buy5:false,p_reason:'Legacy fictional delivery',p_expected_stock:current.stock};
+    assert.equal((await callLocalRpc(cashier,'pos_adjust',args)).ok,true);
+    assert.equal((await callLocalRpc(cashier,'pos_adjust',args)).ok,true);
+    assert.equal((await row('LEGACY')).stock,current.stock+2);
+    const entries=(await db.rpc('pos_admin_history',{...auth(),p_code:'LEGACY',p_limit:100,p_offset:0})).entries;
+    assert.equal(entries.filter(e=>e.reason==='Legacy fictional delivery').length,1);
+    assert.ok(entries.some(e=>e.action==='sale'));assert.ok(entries.some(e=>e.action==='cancellation'));
+  });
+  await t.test('audit records before/after, quantity, reason, label and timestamp once',async()=>{
+    const current=await row('NEW');await mutate('add_stock','NEW',{quantity:2},{p_reason:'History verification'});
+    const history=await db.rpc('pos_admin_history',{...auth(),p_code:'NEW',p_limit:100,p_offset:0});
+    const entry=history.entries.find(e=>e.reason==='History verification');
+    assert.equal(entry.before_data.stock,current.stock);assert.equal(entry.after_data.stock,current.stock+2);
+    assert.equal(entry.delta,2);assert.equal(entry.actor_label,'Fictional supervisor');assert.ok(Number.isFinite(Date.parse(entry.created_at)));
+    assert.equal(history.entries.filter(e=>e.reason==='History verification').length,1);
+  });
+  await t.test('server enforces original promotion prices, known costs and category requirements',async()=>{
+    await assert.rejects(mutate('edit','NEW',{flash_price_cents:500}),/Invalid stock, price, cost/);
+    await assert.rejects(mutate('edit','NEW',{buy5_enabled:true}),/confirmed cost/);
+    await mutate('edit','NEW',{cost_cents:400,flash_price_cents:500,buy5_enabled:true});
+    await assert.rejects(mutate('edit','NEW',{flash_price_cents:450}),/approved plan/);
+    await mutate('create','SCARF',{name:'Fictional scarf',category:'Scarves',collection:'2027',price_cents:2000,cost_cents:1200,pending:false,stock:2,active:true,flash_price_cents:1600});
+    await assert.rejects(mutate('edit','SCARF',{category:'T-shirts'}),/approved plan/);
+  });
+  await t.test('all original checkout promotion cases produce the same results after migration',async()=>{
+    for(const fixture of promotionCases){
+      const items=[];
+      for(const line of fixture.lines){
+        if(line.flash_price_cents!=null&&(line.cost_cents==null||line.flash_price_cents<line.cost_cents||line.flash_price_cents>=line.price_cents))continue;
+        const code='PARITY-'+crypto.randomUUID();
+        await owner.query('insert into pos_private.products(code,name,category,collection,opening_stock,stock,price_cents,cost_cents,pending,flash_price_cents,buy5_enabled) values($1,$2,$3,$4,$5,$5,$6,$7,false,$8,$9)',[code,'Fictional promotion parity',line.category,'Local',line.qty+2,line.price_cents,line.cost_cents,line.flash_price_cents,line.buy5_enabled]);
+        items.push({code,qty:line.qty});
+      }
+      if(items.length!==fixture.lines.length)continue;
+      const subtotal=fixture.lines.reduce((sum,line)=>sum+line.price_cents*line.qty,0);
+      const r=request({p_items:items,p_promotion:fixture.promotion,p_expected_total:subtotal-fixture.discount});
+      if(fixture.discount===0&&!['none','gacha'].includes(fixture.promotion))await assert.rejects(db.rpc('pos_checkout',r),/Promotion not applicable/);
+      else assert.equal((await db.rpc('pos_checkout',r)).total_cents,subtotal-fixture.discount,fixture.name);
+    }
+  });
+  await t.test('verification queries execute read-only and audit/history pagination is consistent',async()=>{
+    await owner.query(await readFile(new URL('../../db/migrations/001_admin_merchandise.preflight.sql',import.meta.url),'utf8'));
+    const results=await owner.query(await readFile(new URL('../../db/migrations/001_admin_merchandise.verify.sql',import.meta.url),'utf8'));
+    assert.equal(results.find(result=>result.rows[0]?.checkout_checks_active!==undefined).rows[0].checkout_checks_active,true);
+    const first=await db.rpc('pos_admin_history',{...auth(),p_code:null,p_limit:1,p_offset:0});
+    const next=await db.rpc('pos_admin_history',{...auth(),p_code:null,p_limit:1,p_offset:1});
+    assert.equal(first.entries.length,1);assert.equal(next.entries.length,1);assert.equal(first.total,next.total);assert.notEqual(first.entries[0].id,next.entries[0].id);
+  });
+  await t.test('administrator inactivity, explicit lock and shop logout revoke access',async()=>{
+    await owner.query("update pos_private.admin_sessions set expires_at=now()-interval '1 second'");
+    await assert.rejects(db.rpc('pos_admin_products',auth()),/Administrator access expired/);
+    token=await login();assert.ok((await db.rpc('pos_admin_keepalive',auth())).expires_at);
+    await db.rpc('pos_admin_logout',auth());await assert.rejects(db.rpc('pos_admin_products',auth()),/Administrator access expired/);
+    token=await login();await db.rpc('pos_logout',{p_token:shop});
+    await assert.rejects(db.rpc('pos_admin_products',auth()),/Shop access expired/);
+    assert.equal((await owner.query('select count(*)::int as n from pos_private.admin_sessions')).rows[0].n,0);
+  });
+  await t.test('recovery disables only new Admin access and keeps legacy cashier functions and all records',async()=>{
+    const freshShop=(await db.rpc('pos_login',{p_pin:credentials.shopPin})).token;
+    const freshAdmin=(await db.rpc('pos_admin_login',{p_token:freshShop,p_admin:credentials.adminPin,p_label:'Recovery test'})).token;
+    const current=(await db.rpc('pos_admin_products',{p_token:freshShop,p_admin_token:freshAdmin})).products.find(p=>p.code==='LEGACY');
+    await db.rpc('pos_admin_mutate',{p_token:freshShop,p_admin_token:freshAdmin,p_id:crypto.randomUUID(),p_action:'set_active',p_code:'LEGACY',p_expected_version:current.version,p_data:{active:false},p_reason:'Recovery guard test'});
+    const before=(await owner.query('select (select count(*) from pos_private.sales) as sales,(select count(*) from pos_private.movements) as movements,(select count(*) from pos_private.product_changes) as audits')).rows[0];
+    await owner.query(await readFile(new URL('../../db/migrations/001_admin_merchandise.recover.sql',import.meta.url),'utf8'));
+    await assert.rejects(db.rpc('pos_admin_products',{p_token:freshShop,p_admin_token:freshAdmin}),/permission denied/);
+    await assert.rejects(db.rpc('pos_checkout',request({p_token:freshShop})),/Unavailable stock/);
+    assert.ok(Array.isArray(await db.rpc('pos_stock',{p_token:freshShop})));
+    const after=(await owner.query('select (select count(*) from pos_private.sales) as sales,(select count(*) from pos_private.movements) as movements,(select count(*) from pos_private.product_changes) as audits')).rows[0];
+    assert.deepEqual(after,before);
+    await db.applyMigration();
+    const restored=(await db.rpc('pos_admin_login',{p_token:freshShop,p_admin:credentials.adminPin,p_label:'Restored'})).token;
+    assert.ok((await db.rpc('pos_admin_products',{p_token:freshShop,p_admin_token:restored})).products.length);
+    assert.equal((await owner.query("select active from pos_private.products where code='LEGACY'")).rows[0].active,false);
+  });
+});

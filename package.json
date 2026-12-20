@@ -1,1 +1,16 @@
-{"name":"carnival-shop-pos","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.js","start":"node scripts/serve.mjs"}}
+{
+  "name": "carnival-shop-pos",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "start:demo": "node scripts/serve.mjs --demo",
+    "start:local": "node scripts/local-preview.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:all": "npm run test && npm run test:db && npm run test:browser",
+    "test:db": "node --test tests/database/*.test.js",
+    "test:browser": "node scripts/verify-browser.mjs && node scripts/verify-admin-browser.mjs"
+  },
+  "devDependencies": {"embedded-postgres": "17.12.0-beta.19", "pg": "8.16.3"}
+}

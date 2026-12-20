@@ -1,0 +1,48 @@
+# Admin merchandise migration — approval and operation
+
+No migration has been applied to the existing Supabase project by this development work. All execution and testing use isolated local PostgreSQL with fictional inventory. Commit/push/deployment and live SQL execution need separate owner approval.
+
+## Files
+
+- `001_admin_merchandise.sql`: transactional, repeatable migration after the original POS schema.
+- `001_admin_merchandise.preflight.sql`: read-only inventory totals, record counts and RPC signatures.
+- `001_admin_merchandise.verify.sql`: read-only post-migration checks.
+- `001_admin_merchandise.recover.sql`: disable new Admin RPC access while retaining all data and inactive-item protection.
+
+## What changes
+
+Products gain `active` (defaults true for existing rows), `version` (starts at 1) and `updated_at`. Existing codes, metadata, quantities, opening stock, prices, costs and pending flags are not rewritten. A trigger makes existing codes and opening stock immutable and advances the version for every product update, including sales, cancellation and the legacy adjustment RPC.
+
+Private tables hold short-lived administrator sessions, an idempotency journal, and product-change audits. The journal records terminal success or rejection, allowing lost responses to be reconciled safely. Audit rows contain before/after values, delta, reason, timestamp and shared administrator/counter label. A label is descriptive; there are no individual administrator accounts. Existing movement rows remain intact and appear in the history view; previously unrecorded before/after values or labels are shown as unavailable.
+
+Admin login verifies the existing shop session and separate admin PIN. The admin token stays in page memory, expires after 15 minutes without activity, and is bound to its shop session. Lock Admin revokes that token. Shop logout/PIN rotation invalidates associated admin sessions through their foreign key. Neither existing PIN hash is changed by migration.
+
+All product mutations are validated inside security-definer RPCs with a fixed search path. Anonymous/authenticated callers have no direct table mutation privileges. Stock operations require positive integer units, a reason and the expected product version. Unique IDs prevent repeated adjustments; stale forms cannot overwrite a cashier sale or another administrator's change. Existing opening stock is fixed; new products record their explicitly entered initial stock as opening stock.
+
+Unpriced products retain NULL price/cost. Unpriced merchandise must remain pending in Admin mutations. Active and pending are independent flags: a pending or unpriced item cannot be sold even when its active flag is true. Admin activation never clears a pending hold. The editor requires a deliberate pending-checkbox change and a reason to clear a hold.
+
+Flash and Buy 5 Free 1 keep their approved prices, eligibility and cost floors. Mix & Match, scarf, bulk and gacha retain their existing calculated rules; there are no new promotion opt-outs or stacking rules.
+
+## Applying when separately approved
+
+1. Review the migration, local test results and recovery file. Obtain explicit approval to execute SQL on the existing project; approval of local development or a Git commit does not grant this.
+2. Identify the existing Supabase project in its dashboard. Privately back up the database and record the current frontend/deployed commit. Keep backups, results, inventory and actual PINs out of Git and chat. Choose a quiet operation window; pause real checkout/adjustment activity briefly if exact before/after count comparison is desired.
+3. Run only `001_admin_merchandise.preflight.sql` in the SQL Editor. Save the results privately. Required original tables and all three legacy RPC signatures must exist. Do not run the original `schema.sql`, seed import or PIN-configuration script again.
+4. Run the complete `001_admin_merchandise.sql` in one query. Its transaction serializes inventory mutations with the existing advisory lock. Any failure rolls the whole migration back; do not run isolated fragments to force it through. The final NOTIFY requests a PostgREST schema refresh.
+5. Run `001_admin_merchandise.verify.sql`. Compare original inventory/record totals with preflight. Invalid quantities/versions, orphan lines, unfinished requests and missing success audits must be zero. RLS must be enabled and direct table mutation privileges false. `checkout_checks_active` and preserved legacy signatures must be true. If legitimate sales occurred between snapshots, reconcile the changed totals using recorded movements rather than resetting stock.
+6. Leave the deployed frontend unchanged until its separate deployment approval. Its stock, sales, checkout, cancellation and adjustment RPC signatures still work. An older frontend may display an inactive item because it does not understand the new field; SQL rejects a new purchase regardless. Retrying an already completed sale still returns its original record, even after deactivation. Cancellation still restores inactive stock.
+7. After separate frontend deployment approval, publish the reviewed frontend to the existing `carnival-shop-pos` branch `/docs` source. The existing Supabase URL/publishable key remain unchanged. Normal Admin access uses shop verification followed by the separate administrator PIN. Do not submit test transactions against actual inventory to verify deployment; all mutation tests remain local.
+
+## Recovery
+
+- A failed migration transaction makes no partial changes. Read the error, keep normal cashier operation on the unchanged schema, and fix/retest locally before retrying after approval.
+- If the migration committed but Admin needs to be disabled, obtain approval and run `001_admin_merchandise.recover.sql`. It revokes only the new Admin RPCs and clears new admin sessions. Existing shop sessions/PINs, products, sales, movements, audit records and the inactive checkout guard remain intact. The compatible cashier endpoints remain available.
+- Do not drop the new columns/tables, restore an old checkout function that ignores inactive products, rerun seed stock, or restore an earlier stock snapshot over later sales.
+- To correct an inventory/metadata edit, review its audit and current version. Apply an explicitly approved compensating stock delta or metadata correction with a reason. Never replace current quantities blindly with an old before-value.
+- After a fix has passed all local tests, obtain approval to reapply the main migration. Reapplying restores the Admin grants without resetting product versions, audit records, PINs or inventory. Administrators unlock again; no old admin token is revived.
+
+## Local preview
+
+`npm.cmd run start:local` starts a private loopback HTTP server and fresh PostgreSQL database at http://127.0.0.1:8002. The terminal prints generated fictional shop/admin PINs for that run. Open `/admin.html`; verify shop access if requested, then unlock Admin. The server uses only its own temporary database and never reads `docs/config.js` or environment connection strings. Ctrl+C stops it and removes its fictional database. `-- --port=8003` selects another port when needed.
+
+`npm.cmd run test:all` runs the regression tests, original SQL tests, migration/compatibility tests, existing cashier browser tests and the Admin browser tests against real local PostgreSQL. Browser requests to other hosts are blocked. Artifacts under `artifacts/` are ignored by Git. Hosted Supabase transport remains outside this local test scope and deferred.

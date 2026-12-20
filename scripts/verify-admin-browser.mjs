@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {createLocalPreview} from './local-preview.mjs';
+import {createBrowserSession} from './browser-session.mjs';
+
+const artifacts=fileURLToPath(new URL('../artifacts/admin-browser/',import.meta.url));
+const preview=await createLocalPreview();let browser;
+const checks=[];
+try{
+  browser=await createBrowserSession({base:preview.base,artifacts});
+  const {evaluate,click,waitFor}=browser;
+  await browser.init('window.confirm=()=>true;');await browser.navigate('/admin.html');
+  await waitFor("!document.getElementById('shopGate').classList.contains('hidden')");
+  const fill=async values=>evaluate('(()=>{for(const [id,value] of '+JSON.stringify(Object.entries(values))+'){const el=document.getElementById(id);if(typeof value==="boolean")el.checked=value;else el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));}})()');
+  const submit=id=>evaluate('document.getElementById('+JSON.stringify(id)+').requestSubmit()');
+  const show=code=>'[data-product="'+code+'"]';
+  const action=(code,kind)=>'[data-code="'+code+'"][data-action="'+kind+'"]';
+  const sqlRow=async code=>(await preview.database.owner.query('select * from pos_private.products where code=$1',[code])).rows[0];
+  await fill({shopPin:preview.credentials.shopPin});await submit('shopLogin');
+  await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");
+  await fill({adminPin:'fictional-wrong-pin'});await submit('adminLogin');
+  await waitFor("document.getElementById('adminNotice').textContent.includes('incorrect')");
+  const unlock=async()=>{
+    await fill({adminPin:preview.credentials.adminPin,adminLabel:'Local supervisor <A>'});await submit('adminLogin');
+    await waitFor("!document.getElementById('adminApp').classList.contains('hidden') && document.querySelectorAll('.merch-card').length>0");
+  };
+  await unlock();assert.equal(await evaluate("document.querySelectorAll('.merch-card').length"),8);
+  assert.equal(await evaluate("document.getElementById('adminPin').value"),'');
+  checks.push('shop and administrator verification through real local PostgreSQL RPCs');
+
+  await fill({filterStatus:'unpriced'});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelectorAll('.merch-card').length"),1);
+  assert.ok((await evaluate("document.getElementById('adminProducts').textContent")).includes('TEST-HELD'));
+  await fill({filterStatus:'inactive'});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
+  assert.ok((await evaluate("document.getElementById('adminProducts').textContent")).includes('TEST-INACTIVE'));
+  await fill({filterStatus:'',adminSearch:'Sample scarf'});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelectorAll('.merch-card').length"),1);
+  await fill({adminSearch:''});checks.push('search and active/inactive/pending/unpriced stock filters');
+
+  for(const [kind,reason] of [['add_stock','Fictional pending delivery'],['reduce_stock','Fictional pending reconciliation']]){
+    await click(action('TEST-HELD',kind));await fill({stockQuantity:'2',stockReason:reason});await submit('stockForm');
+    await waitFor("!document.getElementById('stockDialog').open && !document.getElementById('newProduct').disabled");
+    const held=await sqlRow('TEST-HELD');assert.equal(held.pending,true);assert.equal(held.price_cents,null);assert.equal(held.cost_cents,null);assert.equal(held.opening_stock,7);
+  }
+  checks.push('stock can be adjusted while an unpriced item retains its pending hold and unknown cost');
+
+  await click('#newProduct');
+  await fill({productCode:'UI-NEW',productName:'New "Local" item',productCategory:'New category',productCollection:'2028',initialStock:'2',productReason:'First local item'});
+  await submit('productForm');await waitFor("!document.getElementById('productDialog').open && document.querySelector('[data-product=\"UI-NEW\"]') && !document.getElementById('newProduct').disabled");
+  let row=await sqlRow('UI-NEW');assert.equal(row.price_cents,null);assert.equal(row.cost_cents,null);assert.equal(row.opening_stock,2);assert.equal(row.active,false);
+  assert.equal(await evaluate("[...document.getElementById('categoryChoices').options].some(option=>option.value==='New category')"),true);
+  assert.equal(await evaluate("[...document.getElementById('collectionChoices').options].some(option=>option.value==='2028')"),true);
+  await click(action('UI-NEW','edit'));assert.equal(await evaluate("document.getElementById('productCode').readOnly"),true);
+  await fill({productPrice:'6',productCost:'4',productPending:false,productReason:'Confirmed local item'});await submit('productForm');
+  await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
+  const stockChange=async(kind,quantity,reason)=>{
+    await click(action('UI-NEW',kind));await fill({...((kind==='set_active')?{}:{stockQuantity:String(quantity)}),stockReason:reason});await submit('stockForm');
+    await waitFor("!document.getElementById('stockDialog').open && !document.getElementById('newProduct').disabled");
+  };
+  await stockChange('set_active',null,'Ready for sale');assert.equal((await sqlRow('UI-NEW')).active,true);
+  await stockChange('add_stock',3,'Fictional shipment');assert.equal((await sqlRow('UI-NEW')).stock,5);
+  await stockChange('reduce_stock',2,'Fictional reduction');assert.equal((await sqlRow('UI-NEW')).stock,3);
+  assert.equal((await sqlRow('UI-NEW')).opening_stock,2);
+  checks.push('create/edit with new and existing values; immutable codes; Add Stock/Reduce Stock; opening stock preserved');
+
+  await click(action('UI-NEW','add_stock'));
+  const cashierToken=(await preview.database.rpc('pos_login',{p_pin:preview.credentials.shopPin})).token;
+  const sale={p_token:cashierToken,p_id:crypto.randomUUID(),p_day:2,p_cashier:'Concurrent local cashier',p_payment:'Cash',p_promotion:'none',p_items:[{code:'UI-NEW',qty:1}],p_expected_total:600};
+  await preview.database.rpc('pos_checkout',sale);
+  await fill({stockQuantity:'1',stockReason:'Stale fictional adjustment'});await submit('stockForm');
+  await waitFor("document.getElementById('stockError').textContent.includes('Product changed') && !document.getElementById('newProduct').disabled");
+  assert.equal((await sqlRow('UI-NEW')).stock,2);await click('#stockDialog [data-close]');
+  checks.push('cashier sale invalidates an open stale stock form without overwriting inventory');
+
+  let interruptApplied=true;
+  preview.faults.afterRpc=async({name,result,response})=>{
+    if(name==='pos_admin_mutate'&&result.status==='applied'&&interruptApplied){interruptApplied=false;response.writeHead(200).end('<html>lost JSON response</html>');return true;}
+    return false;
+  };
+  await click(action('UI-NEW','add_stock'));await fill({stockQuantity:'2',stockReason:'Interrupted fictional delivery'});await submit('stockForm');
+  await waitFor("!document.getElementById('adminPending').classList.contains('hidden') && document.getElementById('adminNotice').textContent.includes('could not be read')");
+  const saved=await evaluate("JSON.parse(localStorage.getItem('posAdminPending:'+location.origin)).request");
+  assert.equal((await sqlRow('UI-NEW')).stock,4);assert.equal(await evaluate("document.getElementById('newProduct').disabled"),true);
+  await browser.reload();await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");await unlock();
+  await click('#retryAdmin');await waitFor("document.getElementById('adminPending').classList.contains('hidden') && !document.getElementById('newProduct').disabled");
+  assert.equal((await sqlRow('UI-NEW')).stock,4);
+  assert.equal((await preview.database.owner.query('select count(*)::int as n from pos_private.product_changes where request_id=$1',[saved.p_id])).rows[0].n,1);
+  checks.push('unreadable administrator response after commit; saved ID, page reload, re-verification and exactly-once retry');
+
+  await click(action('UI-NEW','add_stock'));
+  const otherAdmin=(await preview.database.rpc('pos_admin_login',{p_token:cashierToken,p_admin:preview.credentials.adminPin,p_label:'Other local supervisor'})).token;
+  row=await sqlRow('UI-NEW');
+  await preview.database.rpc('pos_admin_mutate',{p_token:cashierToken,p_admin_token:otherAdmin,p_id:crypto.randomUUID(),p_action:'edit',p_code:'UI-NEW',p_expected_version:row.version,p_data:{note:'Concurrent edit'},p_reason:'Other local supervisor edit'});
+  let interruptRejected=true;preview.faults.afterRpc=async({name,result,response})=>{
+    if(name==='pos_admin_mutate'&&result.status==='rejected'&&interruptRejected){interruptRejected=false;response.writeHead(200).end('unreadable rejection');return true;}return false;
+  };
+  await fill({stockQuantity:'1',stockReason:'Interrupted stale request'});await submit('stockForm');
+  await waitFor("!document.getElementById('adminPending').classList.contains('hidden')");
+  await waitFor("!document.getElementById('checkAdmin').disabled");await click('#checkAdmin');await waitFor("document.getElementById('adminPending').classList.contains('hidden') && !document.getElementById('newProduct').disabled");
+  assert.equal((await sqlRow('UI-NEW')).stock,4);assert.match(await evaluate("document.getElementById('stockError').textContent"),/Product changed/);await click('#stockDialog [data-close]');
+  checks.push('journaled stale rejection is recoverable without discarding an uncertain request');
+
+  await stockChange('set_active',null,'Withdraw from sale');
+  await assert.rejects(preview.database.rpc('pos_checkout',{...sale,p_id:crypto.randomUUID()}),/Unavailable stock/);
+  assert.equal((await preview.database.rpc('pos_checkout',sale)).id,sale.p_id);
+  await preview.database.rpc('pos_cancel',{p_token:cashierToken,p_admin:preview.credentials.adminPin,p_id:sale.p_id,p_reason:'Fictional inactive restoration'});
+  assert.equal((await sqlRow('UI-NEW')).stock,5);assert.equal((await sqlRow('UI-NEW')).active,false);
+  await click(action('UI-NEW','history'));await waitFor("document.getElementById('historyEntries').textContent.includes('Fictional shipment')");
+  const history=await evaluate("document.getElementById('historyEntries').textContent");
+  assert.match(history,/UTC\+8/);assert.match(history,/Local supervisor <A>/);assert.match(history,/Stock: 2 → 5/);assert.match(history,/Fictional inactive restoration/);
+  await click('#historyDialog [data-close]');
+  checks.push('inactive checkout rejected by SQL for older sessions; historical retry and cancellation preserved; complete Malaysian-time audit');
+
+  await click('#newProduct');
+  await fill({productCode:'UI-EMPTY',productName:'Fictional empty item',productCategory:'Badges',productCollection:'Fictional demo',productPrice:'6',productPending:false,productReason:'Existing category and collection test'});
+  await submit('productForm');await waitFor("!document.getElementById('productDialog').open && document.querySelector('[data-product=\"UI-EMPTY\"]') && !document.getElementById('newProduct').disabled");
+  assert.equal(await evaluate("document.querySelector('[data-code=\"UI-EMPTY\"][data-action=\"reduce_stock\"]').disabled"),true);
+  assert.ok((await evaluate("document.querySelector('[data-product=\"UI-EMPTY\"]').textContent")).includes('Out of stock'));
+  await fill({filterStatus:'out-of-stock'});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelectorAll('.merch-card').length"),1);
+  await fill({filterStatus:''});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
+  checks.push('existing category/year selection, out-of-stock badge/filter and disabled empty-stock reduction');
+
+  for(const width of [1440,768,390,320]){
+    await browser.viewport(width);await browser.noOverflow('Admin list '+width);await browser.snapshot(width+'-admin-list');
+    await click(action('UI-NEW','edit'));await browser.noOverflow('Admin editor '+width);await browser.snapshot(width+'-admin-edit');
+    await evaluate("document.getElementById('productDialog').scrollTop=document.getElementById('productDialog').scrollHeight");
+    assert.equal(await evaluate("(()=>{const button=document.getElementById('saveProduct').getBoundingClientRect(),dialog=document.getElementById('productDialog').getBoundingClientRect();return button.bottom<=dialog.bottom&&button.top>=dialog.top})()"),true);
+    await browser.snapshot(width+'-admin-edit-footer');await click('#productDialog [data-close]');
+    await click(action('UI-NEW','add_stock'));await browser.noOverflow('Admin stock '+width);await click('#stockDialog [data-close]');
+    await click(action('UI-NEW','history'));await waitFor("document.getElementById('historyEntries').textContent.includes('Fictional shipment')");await browser.noOverflow('Admin history '+width);await browser.snapshot(width+'-admin-history');await click('#historyDialog [data-close]');
+  }
+  checks.push('Admin list/editor/stock/history responsive at 1440, 768, 390 and 320 pixels');
+
+  await preview.database.owner.query("update pos_private.admin_sessions set expires_at=now()-interval '1 second'");
+  await click('#refreshAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");await unlock();
+  await click('#lockAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");
+  await waitFor("document.getElementById('adminApp').classList.contains('hidden')");
+  for(let i=0;i<40;i++){if((await preview.database.owner.query('select count(*)::int as n from pos_private.admin_sessions')).rows[0].n===0)break;await new Promise(resolve=>setTimeout(resolve,50));}
+  assert.equal((await preview.database.owner.query('select count(*)::int as n from pos_private.admin_sessions')).rows[0].n,0);
+  await browser.snapshot('320-admin-locked');checks.push('server expiry and explicit Lock Admin revoke access');
+  await browser.navigate('/index.html');await waitFor("document.querySelectorAll('.product').length===6");
+  assert.equal(await evaluate("document.querySelector('[data-code=\"UI-NEW\"]')===null"),true);
+  assert.equal(await evaluate("document.getElementById('promo').value"),'auto');
+  assert.equal(await evaluate("document.querySelector('#approvePromotion')===null"),true);
+  checks.push('cashier still opens normally with simple promotions and hidden inactive inventory');
+  assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
+  const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+}catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}
+finally{await browser?.close();await preview.close();}

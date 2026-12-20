@@ -1,0 +1,270 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {access,mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import {once} from 'node:events';
+import {tmpdir} from 'node:os';
+import {basename,dirname,join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createPreviewServer} from './serve.mjs';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+function parseCsv(text){
+  const rows=[];let row=[],field='',quoted=false;
+  text=text.replace(/^\uFEFF/,'');
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='"'){
+      if(quoted&&text[i+1]==='"'){field+='"';i++;}else quoted=!quoted;
+    }else if(ch===','&&!quoted){row.push(field);field='';}
+    else if((ch==='\r'||ch==='\n')&&!quoted){
+      if(ch==='\r'&&text[i+1]==='\n')i++;
+      row.push(field);rows.push(row);row=[];field='';
+    }else field+=ch;
+  }
+  assert.equal(quoted,false,'CSV contains an unterminated quoted field');
+  if(field||row.length){row.push(field);rows.push(row);}
+  const [headers,...data]=rows;
+  return {headers,rows:data.map(values=>{assert.equal(values.length,headers.length);return Object.fromEntries(headers.map((header,i)=>[header,values[i]]))})};
+}
+const candidates=[process.env.POS_CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean);
+let executable;
+for(const candidate of candidates){try{await access(candidate);executable=candidate;break}catch{}}
+if(!executable)throw Error('Chrome was not found. Set POS_CHROME_PATH to an installed Chrome/Chromium executable.');
+const profile=await mkdtemp(join(tmpdir(),'carnival-pos-browser-'));
+const artifacts=join(root,'artifacts','browser');await mkdir(artifacts,{recursive:true});
+const server=createPreviewServer({demo:true});server.listen(0,'127.0.0.1');await once(server,'listening');
+const base='http://127.0.0.1:'+server.address().port;
+const browser=spawn(executable,['--headless=new','--no-first-run','--no-default-browser-check','--disable-extensions',
+  '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+let ws,send;
+const checks=[],errors=[],blocked=[],downloads=new Map();
+try{
+  let active;
+  for(let i=0;i<100;i++){
+    try{active=await readFile(join(profile,'DevToolsActivePort'),'utf8');break}catch{}
+    if(browser.exitCode!==null)throw Error('Headless Chrome exited before starting.');
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  if(!active)throw Error('Headless Chrome did not expose its debugging endpoint.');
+  const [port,endpoint]=active.trim().split(/\r?\n/);
+  ws=new WebSocket('ws://127.0.0.1:'+port+endpoint);await once(ws,'open');
+  const pending=new Map();let sequence=0;
+  send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+    const id=++sequence,timeout=setTimeout(()=>{pending.delete(id);reject(Error('Timed out: '+method))},10000);
+    pending.set(id,{resolve,reject,timeout});ws.send(JSON.stringify({id,method,params,sessionId}));
+  });
+  ws.addEventListener('message',event=>{
+    const message=JSON.parse(event.data),waiter=pending.get(message.id);
+    if(waiter){clearTimeout(waiter.timeout);pending.delete(message.id);message.error?waiter.reject(Error(JSON.stringify(message.error))):waiter.resolve(message.result);}
+    if(message.method==='Runtime.exceptionThrown')errors.push(message.params.exceptionDetails.text+' '+(message.params.exceptionDetails.exception?.description||''));
+    if(message.method==='Browser.downloadWillBegin')downloads.set(message.params.guid,{name:message.params.suggestedFilename,state:'starting'});
+    if(message.method==='Browser.downloadProgress'&&downloads.has(message.params.guid))downloads.get(message.params.guid).state=message.params.state;
+    if(message.method==='Fetch.requestPaused'){
+      const allowed=message.params.request.url.startsWith(base+'/')||message.params.request.url.startsWith('blob:'+base+'/');
+      if(!allowed)blocked.push(message.params.request.url);
+      send(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId:message.params.requestId,...(allowed?{}:{errorReason:'BlockedByClient'})},message.sessionId).catch(error=>errors.push(error.message));
+    }
+  });
+  const {targetId}=await send('Target.createTarget',{url:'about:blank'});
+  const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
+  await send('Runtime.enable',{},sessionId);await send('Page.enable',{},sessionId);
+  // Requests outside this isolated preview are blocked before they leave Chrome.
+  await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},sessionId);
+  const exportDirectory=await mkdtemp(join(artifacts,'exports-'));
+  await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:exportDirectory,eventsEnabled:true});
+  const evaluate=async expression=>{
+    const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);
+    if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  const waitFor=async expression=>{
+    for(let i=0;i<100;i++){if(await evaluate(expression))return;await new Promise(resolve=>setTimeout(resolve,50));}
+    throw Error('Browser condition was not met: '+expression);
+  };
+  const click=async selector=>{await evaluate('document.querySelector('+JSON.stringify(selector)+').click()')};
+  const snapshot=async name=>{
+    const {data}=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true},sessionId);
+    await writeFile(join(artifacts,name+'.png'),Buffer.from(data,'base64'));
+  };
+  const download=async(selector,name)=>{
+    await click(selector);
+    for(let i=0;i<100;i++){
+      if([...downloads.values()].some(item=>item.name===name&&item.state==='completed')){
+        const bytes=await readFile(join(exportDirectory,name));
+        assert.deepEqual([...bytes.subarray(0,3)],[0xef,0xbb,0xbf],'CSV should include its UTF-8 BOM');
+        return parseCsv(bytes.toString('utf8'));
+      }
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    throw Error('CSV download did not complete: '+name);
+  };
+
+  await send('Page.navigate',{url:base+'/?demo=1'},sessionId);
+  await waitFor("document.querySelectorAll('.product').length===6");
+  assert.match(await evaluate("document.getElementById('connection').textContent"),/DEMO/);
+  await evaluate("window.confirm=()=>true; document.getElementById('cashier').value='Fictional browser counter'; for(let i=0;i<5;i++)document.querySelector('[data-code=\"DEMO-B01\"]').click()");
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM27.00');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'auto');
+  assert.equal(await evaluate("document.querySelector('#approvePromotion, #promoApprovalStatus, #useRecommended')"),null);
+  assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
+  await evaluate("document.getElementById('promo').value='none';document.getElementById('promo').dispatchEvent(new Event('change'));document.querySelector('[data-code=\"DEMO-B01\"]').click()");
+  assert.equal(await evaluate("document.getElementById('promo').value"),'none');
+  await evaluate("document.getElementById('promo').value='mix';document.getElementById('promo').dispatchEvent(new Event('change'))");
+  await click('[data-code="DEMO-B01"]');
+  assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
+  await click('[data-code="DEMO-B01"]');
+  assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
+  await evaluate("document.getElementById('promo').value='auto';document.getElementById('promo').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.getElementById('promo').value"),'auto');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
+  await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
+  await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length"),1);
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix');
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),112);
+  checks.push('single promotion dropdown, immediate discounts, manual selection, automatic mode, repeated clicks');
+
+  for(const width of [1440,768,390,320]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<641},sessionId);
+    for(const tab of ['checkout','inventory','sales','reports']){
+      await click('[data-tab="'+tab+'"]');
+      await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      const metrics=await evaluate('({viewport:innerWidth,pageWidth:document.documentElement.scrollWidth,visible:!document.getElementById('+JSON.stringify(tab)+').classList.contains("hidden")})');
+      assert.ok(metrics.visible);assert.ok(metrics.pageWidth<=metrics.viewport,'Overflow: '+width+' '+tab);
+      if([1440,768,390].includes(width)&&['checkout','reports'].includes(tab))await snapshot(width+'-'+tab);
+    }
+    checks.push('all four tabs at '+width+'px');
+  }
+
+  await click('[data-tab="sales"]');
+  await evaluate("window.prompt=()=> 'Fictional test only';document.querySelector('.cancel').click()");
+  await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales[0].status==='cancelled'");
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),120);
+  checks.push('fictional demo cancellation restores stock');
+
+  await evaluate(`(()=>{
+    const state=JSON.parse(sessionStorage.getItem('demoState'));
+    state.products.find(p=>p.code==='DEMO-S01').name='Scarf, "测试"\\nFictional';
+    state.products.push({code:'TEST-HELD',name:'Fictional pending, "未知"',category:'Test',collection:'Test',price_cents:null,cost_cents:null,stock:7,opening_stock:7,pending:true});
+    state.products.push({code:'TEST-UNKNOWN-COST',name:'Fictional unknown cost',category:'Badges',collection:'Test',price_cents:600,cost_cents:null,stock:2,opening_stock:2});
+    sessionStorage.setItem('demoState',JSON.stringify(state));
+    document.getElementById('refresh').click();
+  })()`);
+  await waitFor("document.querySelectorAll('.product').length===7");
+  assert.equal(await evaluate("document.querySelector('[data-code=\"TEST-HELD\"]')===null"),true);
+  const makeSale=async({day,cashier,payment,items,gacha=false,total})=>{
+    await click('[data-tab="checkout"]');
+    const previous=await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length");
+    await evaluate(`(()=>{
+      document.getElementById('day').value=${JSON.stringify(String(day))};
+      document.getElementById('day').dispatchEvent(new Event('change'));
+      document.getElementById('cashier').value=${JSON.stringify(cashier)};
+      document.getElementById('payment').value=${JSON.stringify(payment)};
+      document.getElementById('payment').dispatchEvent(new Event('change'));
+      if(document.getElementById('gacha').checked!==${gacha})document.getElementById('gacha').click();
+      for(const [code,qty] of ${JSON.stringify(items)})for(let i=0;i<qty;i++)document.querySelector('[data-code="'+code+'"]').click();
+    })()`);
+    assert.equal(await evaluate("document.getElementById('total').textContent"),total);
+    assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
+    await click('#complete');
+    await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales.length==="+(previous+1)+" && document.getElementById('cartCount').textContent==='0'");
+  };
+  await makeSale({day:2,cashier:'@Counter, "测试"',payment:'Cash',items:[['DEMO-B01',3]],total:'RM17.00'});
+  await makeSale({day:3,cashier:'Fictional QR counter',payment:'DuitNow QR',items:[['DEMO-S01',2],['DEMO-F02',1]],total:'RM40.00'});
+  await makeSale({day:4,cashier:'Fictional bank counter',payment:'Bank Transfer',gacha:true,items:[['DEMO-B01',1]],total:'RM5.00'});
+  await click('[data-tab="reports"]');
+  const metrics=await evaluate("Object.fromEntries([...document.querySelectorAll('#metrics .metric')].map(el=>[el.querySelector('small').textContent,el.querySelector('strong').textContent]))");
+  assert.deepEqual(metrics,{'Net revenue':'RM62.00','Transactions':'3','Units sold':'7','Available stock':'485',
+    'Discounts':'RM7.00','Recorded opening cost only':'RM1710.00','Revenue less partial recorded cost':'RM-1648.00','Gacha sales':'RM5.00'});
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#daily .bar-row b')].map(el=>el.textContent)"),['RM0.00','RM17.00','RM40.00','RM5.00']);
+  assert.deepEqual(await evaluate("Object.fromEntries([...document.querySelectorAll('#topItems .top-line')].map(el=>[el.querySelector('span').textContent,el.querySelector('b').textContent]))"),{'DEMO-B01':'4 sold','DEMO-S01':'2 sold','DEMO-F02':'1 sold'});
+  await snapshot('320-reports-with-sales');
+  checks.push('reports: completed/cancelled totals, all camp days, discounts, gacha, stock, partial cost and top items');
+
+  await click('[data-tab="inventory"]');
+  await waitFor("document.querySelectorAll('#stockRows tr').length===8");
+  const stockExport=await download('#stockCsv','carnival-stock.csv');
+  assert.deepEqual(stockExport.headers,['Code','Item','Category','Opening','Available','Price RM','Pending']);
+  assert.equal(stockExport.rows.length,8);
+  const held=stockExport.rows.find(row=>row.Code==='TEST-HELD');
+  assert.equal(held['Price RM'],'');assert.equal(held.Pending,'true');assert.equal(held.Available,'7');
+  assert.equal(stockExport.rows.find(row=>row.Code==='DEMO-S01').Item,'Scarf, "测试"\nFictional');
+  assert.equal(stockExport.rows.filter(row=>row.Pending!=='true').reduce((sum,row)=>sum+Number(row.Available),0),485);
+  await click('[data-tab="sales"]');
+  await evaluate("document.getElementById('historyDay').value='2';document.getElementById('historyDay').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  const salesExport=await download('#salesCsv','carnival-sales.csv');
+  assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
+  assert.equal(salesExport.rows.length,5);
+  assert.equal(new Set(salesExport.rows.map(row=>row.Transaction)).size,4);
+  assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled').length,1);
+  assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled')[0]['Total RM'],'44');
+  const completed=salesExport.rows.filter(row=>row.Status==='completed');
+  assert.equal(completed.reduce((sum,row)=>sum+Number(row['Total RM']),0),62);
+  assert.equal(completed.reduce((sum,row)=>sum+Number(row['Discount RM']),0),7);
+  assert.equal(completed.reduce((sum,row)=>sum+Number(row['Subtotal RM']),0),69);
+  assert.equal(completed.reduce((sum,row)=>sum+Number(row.Qty),0),7);
+  assert.equal(salesExport.rows.find(row=>row['Item code']==='DEMO-S01')['Item name'],'Scarf, "测试"\nFictional');
+  assert.equal(salesExport.rows.find(row=>row['Camp day']==='2').Cashier,"'@Counter, \"测试\"");
+  assert.deepEqual([...new Set(completed.map(row=>row.Payment))].sort(),['Bank Transfer','Cash','DuitNow QR']);
+  const qrRows=completed.filter(row=>row.Payment==='DuitNow QR');
+  assert.equal(qrRows.length,2);assert.equal(qrRows.filter(row=>row['Total RM']==='').length,1);
+  const exportSummary={stockRows:stockExport.rows.length,salesRows:salesExport.rows.length,transactions:4,completedRevenue:62,completedUnits:7};
+  checks.push('downloaded stock/sales CSV: totals, cancelled records, all payment methods, quoting, Unicode, multiline fields and blank unknown prices');
+
+  // Test the online UI using a wholly fictional in-browser RPC adapter. It cannot
+  // contact Supabase: all responses below are generated locally, and Fetch blocks other hosts.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    if(new URLSearchParams(location.search).has('mock')){
+      Object.defineProperty(window,'POS_CONFIG',{get:()=>({supabaseUrl:location.origin,publishableKey:'fictional-only'}),set:()=>{}});
+      sessionStorage.setItem('posToken','fictional-session');
+      const products=[{code:'TEST-BROWSER',name:'Fictional browser badge',category:'Badges',collection:'Test',price_cents:600,cost_cents:400,stock:5,opening_stock:5}];
+      window.fetch=async(url,options)=>{
+        const name=String(url).split('/').pop(),args=JSON.parse(options.body);
+        if(name==='pos_stock')return Response.json(products);
+        if(name==='pos_sales')return Response.json(JSON.parse(sessionStorage.getItem('mockSales')||'[]'));
+        if(name==='pos_checkout'){
+          const sales=JSON.parse(sessionStorage.getItem('mockSales')||'[]');
+          let sale=sales.find(s=>s.id===args.p_id);
+          if(!sale){sale={id:args.p_id,total_cents:args.p_expected_total,status:'completed',camp_day:args.p_day,cashier:args.p_cashier,payment:args.p_payment,promotion:args.p_promotion,subtotal_cents:600,discount_cents:0,created_at:new Date().toISOString(),lines:[{code:'TEST-BROWSER',name:'Fictional browser badge',quantity:1,price_cents:600}]};sales.push(sale);sessionStorage.setItem('mockSales',JSON.stringify(sales));}
+          sessionStorage.setItem('mockRequests',JSON.stringify([...JSON.parse(sessionStorage.getItem('mockRequests')||'[]'),args.p_id]));
+          if(!sessionStorage.getItem('mockLost')){sessionStorage.setItem('mockLost','yes');return new Response('<html>unreadable</html>');}
+          return Response.json({id:sale.id,total_cents:sale.total_cents,status:sale.status});
+        }
+        throw Error('Unexpected fictional RPC: '+name);
+      };
+    }
+  `},sessionId);
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true},sessionId);
+  await send('Page.navigate',{url:base+'/?mock=1'},sessionId);
+  await waitFor("document.querySelectorAll('.product').length===1");
+  await evaluate("window.confirm=()=>true;document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
+  await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
+  const id=await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))[0]");
+  assert.equal(await evaluate("document.getElementById('clear').disabled"),true);
+  assert.ok((await evaluate("document.getElementById('checkoutStatus').textContent")).includes(id));
+  await snapshot('390-uncertain-checkout');
+  await send('Page.reload',{},sessionId);
+  await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");
+  assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
+  await click('#complete');
+  await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
+  assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))"),[id,id]);
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).length"),1);
+  checks.push('unreadable online response, frozen saved basket, page reload, same-ID recovery');
+  assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
+  const report={checks,exports:exportSummary,externalRequests:blocked.length,runtimeErrors:errors.length};
+  await writeFile(join(artifacts,'results.json'),JSON.stringify(report,null,2));
+  console.log(JSON.stringify(report,null,2));
+  await send('Browser.close');
+}finally{
+  ws?.close();browser.kill();await new Promise(resolve=>server.close(resolve));
+  if(dirname(resolve(profile))!==resolve(tmpdir())||!basename(profile).startsWith('carnival-pos-browser-'))throw Error('Unsafe browser cleanup path');
+  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

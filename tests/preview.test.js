@@ -43,3 +43,12 @@ test('local preview serves the app and keeps project/private files inaccessible'
     assert.equal(post.headers.get('allow'), 'GET, HEAD');
   });
 });
+
+test('demo preview does not serve the configured live database connection', async t => {
+  const server=createPreviewServer({demo:true});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve())));
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/config.js');
+  assert.equal(response.status,200);
+  assert.equal(await response.text(),'window.POS_CONFIG = {};\n');
+});

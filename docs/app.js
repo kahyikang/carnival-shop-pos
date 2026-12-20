@@ -1,7 +1,11 @@
-import {money,options} from './pricing.js';
+import {money} from './pricing.js';
+import {PromotionSelection} from './promotions.js';
+import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const config=window.POS_CONFIG||{}, online=Boolean(config.supabaseUrl&&config.publishableKey);
-let token=sessionStorage.getItem('posToken')||'', products=[], sales=[], cart=new Map(), promotion='none', auto=true, busy=false, editProduct=null, pendingSale=JSON.parse(sessionStorage.getItem('pendingSale')||'null');
+const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
+const config=forceDemo?{}:window.POS_CONFIG||{}, online=Boolean(config.supabaseUrl&&config.publishableKey);
+$('adminLink').href=online?'./admin.html':'./admin.html?demo=1';
+let token=online?sessionStorage.getItem('posToken')||'':'', products=[], sales=[], cart=new Map(), promotionSelection=new PromotionSelection(), busy=false, editProduct=null, checkoutMessage='';
 const demo=[
  {code:'DEMO-B01',name:'Sample badge',category:'Badges',collection:'Demo',price_cents:600,cost_cents:400,stock:120,opening_stock:120},
  {code:'DEMO-W01',name:'Sample wristband',category:'Wristbands',collection:'Demo',price_cents:600,cost_cents:200,stock:80,opening_stock:80},
@@ -11,16 +15,20 @@ const demo=[
  {code:'DEMO-F02',name:'Sample empty folder',category:'Folders & posters',collection:'Demo',price_cents:500,cost_cents:200,stock:50,opening_stock:50}
 ];
 const notice=(msg,error=false)=>{$('notice').textContent=msg;$('notice').className='notice'+(error?' error':'');};
-const rpc=async(name,args={})=>{
- const res=await fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:config.publishableKey,'Content-Type':'application/json'},body:JSON.stringify(args)});
- let out;try{out=await res.json()}catch{throw new Error('Database returned an unexpected response.')}
- if(!res.ok||out?.error){const e=new Error(out?.error||out?.message||'Database request failed');if(res.status>=500)e.uncertain=true;throw e;}
- return out;
-};
+function getDemoState(){return JSON.parse(sessionStorage.getItem('demoState')||'null')||{products:JSON.parse(sessionStorage.getItem('demoStock')||'null')||structuredClone(demo),sales:JSON.parse(sessionStorage.getItem('demoSales')||'[]')};}
+function saveDemoState(state){sessionStorage.setItem('demoState',JSON.stringify(state));}
+const rpc=createRpc(config);
+let durableStorage;
+try{durableStorage=localStorage}catch{durableStorage={getItem(){throw Error('Storage unavailable')},setItem(){throw Error('Storage unavailable')}}}
+const checkoutSession=new CheckoutSession({storage:durableStorage,key:'posPendingSale:'+(online?config.supabaseUrl.replace(/\/$/,''):'demo'),
+ legacyStorage:online?sessionStorage:undefined,
+ send:request=>online?rpc('pos_checkout',{p_token:token,...request}):demoCheckout(request),
+ history:()=>online?rpc('pos_sales',{p_token:token}):Promise.resolve(getDemoState().sales)});
+function restorePending(){const saved=checkoutSession.pending;if(!saved)return;const r=saved.request;$('day').value=r.p_day;$('cashier').value=r.p_cashier;$('payment').value=r.p_payment;$('gacha').checked=r.p_promotion==='gacha';}
 function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
 function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');$('connection').textContent=online?'Shared database':'DEMO · not live';$('logout').classList.toggle('hidden',!online);}
 async function refreshStock(silent=false){
- try{if(online)products=await rpc('pos_stock',{p_token:token});else products=JSON.parse(sessionStorage.getItem('demoStock')||'null')||structuredClone(demo);
+ try{if(online)products=await rpc('pos_stock',{p_token:token});else products=getDemoState().products;
  const f=$('category').value,y=$('year').value;$('category').innerHTML='<option value="">All categories</option>'+[...new Set(products.map(p=>p.category))].sort().map(v=>'<option>'+esc(v)+'</option>').join('');$('category').value=f;
  $('year').innerHTML='<option value="">All collections</option>'+[...new Set(products.map(p=>p.collection))].sort().map(v=>'<option>'+esc(v)+'</option>').join('');$('year').value=y;
  drawCatalog();drawCart();drawInventory();if(!silent)notice('Stock refreshed.');
@@ -30,59 +38,95 @@ function lines(){return [...cart].map(([code,qty])=>({...products.find(p=>p.code
 function eligiblePrize(p){return(p.price_cents===600&&['Badges','Tattoo stickers','Wristbands','Bags'].includes(p.category))||['Sets','Scarves'].includes(p.category)}
 function drawCatalog(){
  const q=$('search').value.toLowerCase(),cat=$('category').value,year=$('year').value,g=$('gacha').checked;
- const list=products.filter(p=>!p.pending&&p.stock>0&&p.price_cents!=null&&(!cat||p.category===cat)&&(!year||p.collection===year)&&(!g||eligiblePrize(p))&&(p.code+' '+p.name).toLowerCase().includes(q));
+ const list=products.filter(p=>p.active!==false&&!p.pending&&p.stock>0&&p.price_cents!=null&&(!cat||p.category===cat)&&(!year||p.collection===year)&&(!g||eligiblePrize(p))&&(p.code+' '+p.name).toLowerCase().includes(q));
  $('products').innerHTML=list.map(p=>'<button class="product" data-code="'+esc(p.code)+'" '+((cart.get(p.code)||0)>=p.stock?'disabled':'')+'><span class="prod-code">'+esc(p.code)+'</span><span class="prod-title">'+esc(p.name)+'</span><span class="prod-bottom"><span>'+p.stock+' available</span><b>'+money(p.price_cents)+'</b></span></button>').join('')||'<div class="empty">No available merchandise matches.</div>';
 }
-function pricing(){const ls=lines(),sub=ls.reduce((s,l)=>s+l.price_cents*l.qty,0),count=ls.reduce((s,l)=>s+l.qty,0),opts=options(ls);
- if($('gacha').checked)return {ls,sub,count,opts:[{id:'gacha',label:'Gacha · RM5 per roll',discount:sub-count*500}],disc:sub-count*500,total:count*500,selected:'gacha'};
- if(auto||!opts.some(x=>x.id===promotion)){promotion=[...opts].sort((a,b)=>b.discount-a.discount)[0].id;}
- const discount=opts.find(x=>x.id===promotion)?.discount||0;return {ls,sub,count,opts,disc:discount,total:sub-discount,selected:promotion};
+function pricing(){
+ const saved=checkoutSession.pending;
+ if(saved){const r=saved.request,s=saved.snapshot;
+  const ls=s?.ls||r.p_items.map(item=>({code:item.code,name:item.code,qty:item.qty,price_cents:null}));
+  return {...s,ls,count:ls.reduce((n,l)=>n+l.qty,0),sub:s?.sub??null,disc:s?.disc??null,total:r.p_expected_total,selected:r.p_promotion,opts:s?.opts||[{id:r.p_promotion,label:r.p_promotion,discount:0}]};
+ }
+ return promotionSelection.quote(lines(),$('gacha').checked);
 }
-function drawCart(){const p=pricing();$('cartCount').textContent=p.count;
- $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div><b>'+esc(l.name)+'</b><small>'+esc(l.code)+' · '+money(l.price_cents)+'</small><small>'+money(l.price_cents*l.qty)+'</small></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(busy?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(busy||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
- $('promo').innerHTML=p.opts.map(o=>'<option value="'+o.id+'">'+esc(o.label)+(o.discount>0?' · Save '+money(o.discount):'')+'</option>').join('');$('promo').value=p.selected;
- $('subtotal').textContent=money(p.sub);$('discount').textContent=money(p.disc);$('total').textContent=money(p.total);
- $('complete').disabled=busy||(!pendingSale&&(!p.count||p.ls.some(l=>l.pending||l.stock<l.qty||l.price_cents==null)));$('complete').textContent=pendingSale?'Retry / check pending sale':'Complete sale';for(const id of ['promo','gacha','clear','day','cashier','payment','received'])$(id).disabled=busy||!!pendingSale;
+function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=busy||pending;$('cartCount').textContent=p.count;
+ $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div><b>'+esc(l.name)+'</b><small>'+esc(l.code)+(l.price_cents==null?'':' · '+money(l.price_cents))+'</small>'+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
+ const automaticOption=!pending&&!$('gacha').checked;
+ $('promo').innerHTML=(automaticOption?'<option value="auto">Automatic (best savings)</option>':'')+p.opts.map(o=>'<option value="'+o.id+'">'+esc(o.label)+(o.discount>0?' · Save '+money(o.discount):'')+'</option>').join('');$('promo').value=automaticOption&&p.automatic?'auto':p.selected;
+ $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
+ $('promoRecommendation').textContent=pending?'Promotion saved with pending transaction.':p.count?(p.recommended.discount>0?'Best saving: '+p.recommended.label+' · Save '+money(p.recommended.discount):'No eligible discount for this basket.'):'Add merchandise to see a recommendation.';
+ $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
+ $('complete').textContent=pending?'Retry same transaction':'Complete sale';
+ for(const id of ['promo','gacha','clear','day','cashier','payment','received'])$(id).disabled=frozen;
+ $('checkPending').classList.toggle('hidden',!pending);$('checkPending').disabled=busy;
+ const status=checkoutSession.storageError||(pending?(busy?'Checking transaction. Keep this page open.':checkoutMessage||'Outcome not yet confirmed. Retry this same transaction; do not take payment again.')+' Transaction '+checkoutSession.pending.request.p_id+' · '+money(p.total):checkoutMessage);
+ $('checkoutStatus').textContent=status;$('checkoutStatus').classList.toggle('hidden',!status);
  const raw=$('received').value, cash=$('payment').value==='Cash';$('cashLabel').classList.toggle('hidden',!cash);$('change').textContent=cash&&raw? (Number(raw)*100<p.total?'Cash received is insufficient.':'Change '+money(Math.round(Number(raw)*100)-p.total)):'';
 }
-function changeQty(code,d){if(busy||pendingSale)return;let p=products.find(x=>x.code===code);if(!p||p.pending||($('gacha').checked&&!eligiblePrize(p)))return;let q=(cart.get(code)||0)+d;if(q>p.stock||q>2000)return;if(q<=0)cart.delete(code);else cart.set(code,q);auto=true;drawCart();drawCatalog();}
+function changeQty(code,d){if(busy||checkoutSession.pending)return;let p=products.find(x=>x.code===code);if(!p||(d>0&&(p.active===false||p.pending))||($('gacha').checked&&!eligiblePrize(p)))return;let q=(cart.get(code)||0)+d;if(q>p.stock||q>2000)return;if(q<=0)cart.delete(code);else cart.set(code,q);checkoutMessage='';drawCart();drawCatalog();}
 $('products').addEventListener('click',e=>{const b=e.target.closest('[data-code]');if(b)changeQty(b.dataset.code,1)});
 $('cartLines').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)changeQty(b.dataset.code,b.dataset.action==='plus'?1:-1)});
 for(const id of ['search','category','year'])$(id).addEventListener(id==='search'?'input':'change',drawCatalog);
-$('promo').onchange=()=>{promotion=$('promo').value;auto=false;drawCart()};
-$('clear').onclick=()=>{if(busy||pendingSale)return;if(cart.size&&!confirm('Clear current basket?'))return;cart.clear();auto=true;drawCart();drawCatalog()};
-$('gacha').onchange=()=>{if(cart.size&& !confirm('Changing sale mode clears the basket. Continue?')){$('gacha').checked=!$('gacha').checked;return;}cart.clear();auto=true;drawCatalog();drawCart();if($('gacha').checked)notice('Record actual awarded prizes only. One roll is RM5. Probabilities: badge 68.5%, tattoo 10%, wristband 10%, bag 10%, scarf 1%, set 0.5%.');};
+$('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelection.select($('promo').value,lines(),$('gacha').checked);drawCart()};
+$('clear').onclick=()=>{if(busy||checkoutSession.pending)return;if(cart.size&&!confirm('Clear current basket?'))return;cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCart();drawCatalog()};
+$('gacha').onchange=()=>{if(busy||checkoutSession.pending)return;if(cart.size&& !confirm('Changing sale mode clears the basket. Continue?')){$('gacha').checked=!$('gacha').checked;return;}cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCatalog();drawCart();if($('gacha').checked)notice('Record actual awarded prizes only. One roll is RM5. Probabilities: badge 68.5%, tattoo 10%, wristband 10%, bag 10%, scarf 1%, set 0.5%.');};
 $('payment').onchange=drawCart;$('received').oninput=drawCart;
 $('day').value=sessionStorage.getItem('campDay')||'1';$('cashier').value=sessionStorage.getItem('cashier')||'';
+restorePending();
 $('day').onchange=()=>sessionStorage.setItem('campDay',$('day').value);$('cashier').oninput=()=>sessionStorage.setItem('cashier',$('cashier').value);
 $('refresh').onclick=()=>refreshStock();
+async function demoCheckout(data){
+ const state=getDemoState(),existing=state.sales;
+ const old=existing.find(s=>s.id===data.p_id);
+ if(old){if(JSON.stringify(old.request_payload)!==JSON.stringify(data))throw Error('Transaction ID belongs to a different order.');return {id:old.id,total_cents:old.total_cents,status:old.status};}
+ const stock=state.products;
+ const ls=data.p_items.map(item=>({...stock.find(p=>p.code===item.code),qty:item.qty}));
+ if(ls.some(l=>!l.code||l.pending||l.stock<l.qty))throw new RpcError('Unavailable stock: demo basket',{rejected:true});
+ const p=pricing();
+ for(const l of ls)stock.find(row=>row.code===l.code).stock-=l.qty;
+ const sale={id:data.p_id,created_at:new Date().toISOString(),camp_day:data.p_day,cashier:data.p_cashier,payment:data.p_payment,promotion:data.p_promotion,subtotal_cents:p.sub,discount_cents:p.disc,total_cents:data.p_expected_total,status:'completed',request_payload:data,lines:ls.map(l=>({code:l.code,name:l.name,quantity:l.qty,price_cents:l.price_cents,cost_cents:l.cost_cents}))};
+ saveDemoState({products:stock,sales:[sale,...existing]});
+ return {id:data.p_id,total_cents:data.p_expected_total,status:'completed'};
+}
+async function handleCheckoutResult(result){
+ if(result.kind==='confirmed'){
+  checkoutMessage=(result.sale.status==='cancelled'?'Transaction confirmed cancelled. Stock restoration is recorded; handle any refund separately.':'Sale confirmed · '+result.sale.id.slice(0,8)+' · '+money(result.sale.total_cents))+(!result.cleared?' Saved recovery information still needs clearing.':'');
+  if(result.cleared){cart.clear();promotionSelection=new PromotionSelection();$('received').value='';}
+ }else if(result.kind==='rejected'){checkoutMessage='Sale not recorded: '+result.message;}
+ else if(result.kind!=='busy'){checkoutMessage=(result.message||'Outcome not yet confirmed.')+' Do not take payment again. Retry or check this same transaction.';restorePending();}
+ await refreshStock(true);await loadSales();
+}
+async function withCheckoutLock(action){
+ if(navigator.locks)return navigator.locks.request('carnival-checkout:'+(online?config.supabaseUrl:'demo'),action);
+ return action();
+}
 $('complete').onclick=async()=>{
- if(busy)return;const p=pricing(),cashier=$('cashier').value.trim(),payment=$('payment').value;
- if(!pendingSale&&(!p.count||!cashier)){notice('Enter a cashier/counter name and add merchandise.',true);return;}
- if(!pendingSale&&payment==='Cash'&&$('received').value&&Math.round(Number($('received').value)*100)<p.total){notice('Cash received is insufficient.',true);return;}
- const data=pendingSale||{p_id:crypto.randomUUID(),p_day:Number($('day').value),p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total};
- if(!pendingSale&&!confirm('Confirm '+payment+' payment of '+money(p.total)+'?'))return;
- busy=true;pendingSale=data;if(online)sessionStorage.setItem('pendingSale',JSON.stringify(data));drawCart();
- try{
- let result;
- if(online)result=await rpc('pos_checkout',{p_token:token,...data});
- else {for(const l of p.ls){const row=products.find(x=>x.code===l.code);if(row.stock<l.qty)throw Error('Stock unavailable');row.stock-=l.qty;}sales=[{id:data.p_id,created_at:new Date().toISOString(),camp_day:data.p_day,cashier,payment,promotion:p.selected,subtotal_cents:p.sub,discount_cents:p.disc,total_cents:p.total,status:'completed',lines:p.ls.map(l=>({code:l.code,name:l.name,quantity:l.qty,price_cents:l.price_cents,cost_cents:l.cost_cents}))},...sales];sessionStorage.setItem('demoSales',JSON.stringify(sales));sessionStorage.setItem('demoStock',JSON.stringify(products));result={id:data.p_id,total_cents:p.total};}
- cart.clear();pendingSale=null;sessionStorage.removeItem('pendingSale');auto=true;$('received').value='';notice('Sale recorded · '+result.id.slice(0,8)+' · '+money(result.total_cents));await refreshStock(true);await loadSales();
- }catch(e){if(e instanceof TypeError||e.uncertain){notice('Connection interrupted. Retry Complete sale to check the same transaction ID. Do not charge again.',true);}else{pendingSale=null;sessionStorage.removeItem('pendingSale');notice(e.message,true);await refreshStock(true);}}
- finally{busy=false;drawCart();}
+ if(busy||checkoutSession.storageError)return;
+ const pending=checkoutSession.pending,p=pricing(),cashier=$('cashier').value.trim(),payment=$('payment').value;
+ if(!pending&&(!p.count||!cashier)){notice('Enter a cashier/counter name and add merchandise.',true);return;}
+ if(!pending&&p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)){notice('Stock changed. Review the basket.',true);return;}
+ if(!pending&&payment==='Cash'&&$('received').value&&Math.round(Number($('received').value)*100)<p.total){notice('Cash received is insufficient.',true);return;}
+ if(!pending&&!confirm('Confirm '+payment+' payment of '+money(p.total)+'?'))return;
+ const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:Number($('day').value),p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:p};
+ busy=true;drawCart();
+ try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.submit(input)));}
+ catch(error){checkoutMessage=error.message+' Keep the pending order and retry the same transaction.';}
+ finally{busy=false;drawCart();drawCatalog();}
 };
+$('checkPending').onclick=async()=>{if(busy||!checkoutSession.pending)return;busy=true;drawCart();try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.reconcile()));}catch(error){checkoutMessage=error.message}finally{busy=false;drawCart()}};
+window.addEventListener('storage',event=>{if(event.key===checkoutSession.key&&!busy){try{checkoutSession.reload();restorePending();drawCart()}catch{checkoutSession.storageError='Saved checkout information is unreadable. Ask a supervisor to reconcile it.';drawCart()}}});
 function drawInventory(){const q=$('inventorySearch').value.toLowerCase();
- $('stockRows').innerHTML=products.filter(p=>(p.code+' '+p.name).toLowerCase().includes(q)).map(p=>'<tr><td><b>'+esc(p.code)+'</b><br><small>'+esc(p.name)+'</small></td><td>'+esc(p.category)+'</td><td>'+(p.price_cents==null?'Unconfirmed':money(p.price_cents))+'</td><td>'+p.opening_stock+'</td><td>'+p.stock+'</td><td><span class="status '+(p.pending?'pending':p.stock===0?'out':'')+'">'+(p.pending?'Pending':p.stock===0?'Out of stock':'Available')+'</span><br><small>'+esc(p.pending?p.note:'')+'</small></td><td><button class="secondary" data-edit="'+esc(p.code)+'">Adjust</button></td></tr>').join('');
+ $('stockRows').innerHTML=products.filter(p=>(p.code+' '+p.name).toLowerCase().includes(q)).map(p=>'<tr><td><b>'+esc(p.code)+'</b><br><small>'+esc(p.name)+'</small></td><td>'+esc(p.category)+'</td><td>'+(p.price_cents==null?'Unconfirmed':money(p.price_cents))+'</td><td>'+p.opening_stock+'</td><td>'+p.stock+'</td><td><span class="status '+(p.active===false?'out':p.pending?'pending':p.stock===0?'out':'')+'">'+(p.active===false?'Inactive':p.pending?'Pending':p.stock===0?'Out of stock':'Available')+'</span><br><small>'+esc(p.pending?p.note:'')+'</small></td><td><button class="secondary" data-edit="'+esc(p.code)+'">Adjust</button></td></tr>').join('');
 }
 $('inventorySearch').oninput=drawInventory;
 $('stockRows').onclick=e=>{const b=e.target.closest('[data-edit]');if(!b)return;editProduct=products.find(x=>x.code===b.dataset.edit);$('editName').textContent=editProduct.code+' · '+editProduct.name;$('editQty').value=editProduct.stock;$('editPrice').value=editProduct.price_cents==null?'':editProduct.price_cents/100;$('editCost').value=editProduct.cost_cents==null?'':editProduct.cost_cents/100;$('editFlash').value=editProduct.flash_price_cents==null?'':editProduct.flash_price_cents/100;$('editPending').checked=!!editProduct.pending;$('editBuy5').checked=!!editProduct.buy5_enabled;$('editReason').value='';$('adminPin').value='';$('editError').textContent='';$('editDialog').showModal()};
 $('closeEdit').onclick=()=>$('editDialog').close();
-$('editForm').onsubmit=async(e)=>{e.preventDefault();const cents=id=>$(id).value===''?null:Math.round(Number($(id).value)*100);const args={p_code:editProduct.code,p_stock:Number($('editQty').value),p_price:cents('editPrice'),p_cost:cents('editCost'),p_flash:cents('editFlash'),p_pending:$('editPending').checked,p_buy5:$('editBuy5').checked,p_reason:$('editReason').value,p_expected_stock:editProduct.stock};try{if(online)await rpc('pos_adjust',{p_token:token,p_admin:$('adminPin').value,...args});else{Object.assign(editProduct,{stock:args.p_stock,price_cents:args.p_price,cost_cents:args.p_cost,flash_price_cents:args.p_flash,pending:args.p_pending,buy5_enabled:args.p_buy5});sessionStorage.setItem('demoStock',JSON.stringify(products))}$('editDialog').close();await refreshStock(true);notice('Stock adjustment recorded.')}catch(err){$('editError').textContent=err.message}};
-async function loadSales(){try{sales=online?await rpc('pos_sales',{p_token:token}):JSON.parse(sessionStorage.getItem('demoSales')||'[]');drawSales();drawReports();}catch(e){notice(e.message,true)}}
+$('editForm').onsubmit=async(e)=>{e.preventDefault();const cents=id=>$(id).value===''?null:Math.round(Number($(id).value)*100);const args={p_code:editProduct.code,p_stock:Number($('editQty').value),p_price:cents('editPrice'),p_cost:cents('editCost'),p_flash:cents('editFlash'),p_pending:$('editPending').checked,p_buy5:$('editBuy5').checked,p_reason:$('editReason').value,p_expected_stock:editProduct.stock};try{if(online)await rpc('pos_adjust',{p_token:token,p_admin:$('adminPin').value,...args});else{Object.assign(editProduct,{stock:args.p_stock,price_cents:args.p_price,cost_cents:args.p_cost,flash_price_cents:args.p_flash,pending:args.p_pending,buy5_enabled:args.p_buy5});saveDemoState({products,sales:getDemoState().sales})}$('editDialog').close();await refreshStock(true);notice('Stock adjustment recorded.')}catch(err){$('editError').textContent=err.message}};
+async function loadSales(){try{sales=online?await rpc('pos_sales',{p_token:token}):getDemoState().sales;drawSales();drawReports();}catch(e){notice(e.message,true)}}
 function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(new Date(s.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(s.promotion)+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
 $('historyDay').onchange=drawSales;$('historySearch').oninput=drawSales;
-$('salesRows').onclick=async e=>{const b=e.target.closest('[data-cancel]');if(!b)return;const reason=prompt('Cancellation reason (refund payment separately):');if(!reason)return;const pin=prompt('Shared admin PIN:');if(!pin)return;try{if(online)await rpc('pos_cancel',{p_token:token,p_admin:pin,p_id:b.dataset.cancel,p_reason:reason});else{let s=sales.find(x=>x.id===b.dataset.cancel);if(s.status==='completed'){s.status='cancelled';s.cancellation_reason=reason;for(let l of s.lines)products.find(p=>p.code===l.code).stock+=l.quantity;}sessionStorage.setItem('demoStock',JSON.stringify(products));sessionStorage.setItem('demoSales',JSON.stringify(sales))}await refreshStock(true);await loadSales();notice('Sale cancelled; stock restored.')}catch(err){notice(err.message,true)}};
-function drawReports(){let completed=sales.filter(s=>s.status==='completed'),rev=completed.reduce((s,x)=>s+x.total_cents,0),discount=completed.reduce((s,x)=>s+x.discount_cents,0),units=completed.flatMap(s=>s.lines).reduce((s,l)=>s+l.quantity,0),remaining=products.reduce((s,p)=>s+(p.pending?0:p.stock),0),cost=products.reduce((s,p)=>s+(p.pending||p.cost_cents==null?0:p.opening_stock*p.cost_cents),0);$('metrics').innerHTML=[['Net revenue',money(rev)],['Transactions',completed.length],['Units sold',units],['Available stock',remaining],['Discounts',money(discount)],['Recorded opening cost only',money(cost)],['Revenue less partial recorded cost',money(rev-cost)],['Gacha sales',money(completed.filter(s=>s.promotion==='gacha').reduce((a,s)=>a+s.total_cents,0))]].map(([l,v])=>'<div class="metric"><small>'+esc(l)+'</small><strong>'+esc(v)+'</strong></div>').join('');
+$('salesRows').onclick=async e=>{const b=e.target.closest('[data-cancel]');if(!b)return;const reason=prompt('Cancellation reason (refund payment separately):');if(!reason)return;const pin=prompt('Shared admin PIN:');if(!pin)return;try{if(online)await rpc('pos_cancel',{p_token:token,p_admin:pin,p_id:b.dataset.cancel,p_reason:reason});else{let s=sales.find(x=>x.id===b.dataset.cancel);if(s.status==='completed'){s.status='cancelled';s.cancellation_reason=reason;for(let l of s.lines)products.find(p=>p.code===l.code).stock+=l.quantity;}saveDemoState({products,sales})}await refreshStock(true);await loadSales();notice('Sale cancelled; stock restored.')}catch(err){notice(err.message,true)}};
+function drawReports(){let completed=sales.filter(s=>s.status==='completed'),rev=completed.reduce((s,x)=>s+x.total_cents,0),discount=completed.reduce((s,x)=>s+x.discount_cents,0),units=completed.flatMap(s=>s.lines).reduce((s,l)=>s+l.quantity,0),remaining=products.reduce((s,p)=>s+(p.pending||p.active===false?0:p.stock),0),cost=products.reduce((s,p)=>s+(p.pending||p.cost_cents==null?0:p.opening_stock*p.cost_cents),0);$('metrics').innerHTML=[['Net revenue',money(rev)],['Transactions',completed.length],['Units sold',units],['Available stock',remaining],['Discounts',money(discount)],['Recorded opening cost only',money(cost)],['Revenue less partial recorded cost',money(rev-cost)],['Gacha sales',money(completed.filter(s=>s.promotion==='gacha').reduce((a,s)=>a+s.total_cents,0))]].map(([l,v])=>'<div class="metric"><small>'+esc(l)+'</small><strong>'+esc(v)+'</strong></div>').join('');
  let daily=[1,2,3,4].map(d=>completed.filter(s=>s.camp_day===d).reduce((n,s)=>n+s.total_cents,0)),max=Math.max(1,...daily);$('daily').innerHTML=daily.map((n,i)=>'<div class="bar-row"><span>Day '+(i+1)+'</span><div class="bar"><div style="width:'+(n/max*100)+'%"></div></div><b>'+money(n)+'</b></div>').join('');
  let counts={};for(let s of completed)for(let l of s.lines)counts[l.code]=(counts[l.code]||0)+l.quantity;$('topItems').innerHTML=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([c,n])=>'<div class="top-line"><span>'+esc(c)+'</span><b>'+n+' sold</b></div>').join('')||'<p class="muted">No sales yet.</p>';}
 function csv(name,rows){const safe=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+rows.map(r=>r.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
@@ -92,5 +136,5 @@ document.querySelector('.tabs').onclick=async e=>{let b=e.target.closest('[data-
 $('refreshReports').onclick=async()=>{await refreshStock(true);await loadSales()};
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
 $('logout').onclick=async()=>{try{await rpc('pos_logout',{p_token:token})}finally{lock()}};
-if(online&&!token)lock();else{showApp();await refreshStock(true);await loadSales();if(pendingSale)notice('An earlier checkout may have been recorded. Use Retry / check pending sale; do not charge again.',true);}
+if(online&&!token)lock();else{showApp();await refreshStock(true);await loadSales();}
 setInterval(()=>{if(online&&token&&!busy)refreshStock(true);},8000);

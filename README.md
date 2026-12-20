@@ -2,39 +2,58 @@
 
 A responsive, dependency-free browser point-of-sale app for the four-day camp. It runs on phones, tablets and laptops. Shared stock and transactions live in Supabase PostgreSQL, not GitHub or a cashier's device.
 
+- Repository: https://github.com/kahyikang/carnival-shop-pos
+- Website: https://kahyikang.github.io/carnival-shop-pos/ (there is no `/docs/` suffix in the public URL).
+- GitHub Pages publishes branch **`carnival-shop-pos`**, folder **`/docs`**. The repository default branch is `main`; changing `main` alone does not deploy this site.
+- This development phase starts from deployed commit `ab7cdb4` on local branch `dev/promotion-checkout-reliability`. Publishing requires separate owner approval.
+
 ## Before going live
 - No individual cashier accounts. Every device enters the same strong shop passphrase; cashier/counter is a label entered separately.
 - A separate shared admin passphrase protects stock changes and cancellations.
-- One promotion per basket, automatically suggested (largest eligible saving) with manual selection.
+- One promotion dropdown: Automatic (best savings), eligible promotions, and No promotion. The selected discount applies immediately with no separate approval step. Manual selection remains selected while eligible; basket changes recalculate the discount automatically.
 - Payment is recorded, **not collected or verified by the app**. Cash, DuitNow QR, Bank Transfer.
 - Gacha mode records prizes already awarded; it does not generate prizes. The agreed distribution is 68.5% badge, 10% tattoo, 10% wristband, 10% bag, 1% scarf, 0.5% set. No gacha stacking.
-- Requires internet for live checkout. If checkout response is interrupted, retry the same transaction ID; do not charge again.
+- Requires internet for live checkout. If checkout response is interrupted or unreadable, keep the pending order and retry the same transaction ID; do not charge again. Pending requests are saved in browser local storage before being sent, including the saved basket and total. Do not clear browser data or switch browsers/URLs while a checkout is uncertain.
 - Demo mode uses fictional data and device-local session storage; it is NOT shared and must not be used for actual sales.
 
 ## 1. Preview locally
-Extract the ZIP into a new project folder. In Codex, open that folder. Start a local HTTP server:
+Use Node.js 22 or newer. Open this project folder and start the isolated demo:
 
 ```sh
 npm test
-npm start
+npm run start:demo
 ```
 
-Then open http://127.0.0.1:8000. No dependencies need installing; only Node.js is required. The preview serves only `docs/` and listens on this computer's loopback interface. Stop it with Ctrl+C. The demo has no shop PIN; try a checkout (fictional data), reports, stock export and cancel.
+Then open http://127.0.0.1:8000. The demo server replaces the served configuration with an empty configuration without editing `docs/config.js`, so it cannot contact the live inventory database. It has no shop PIN and uses fictional stock. The preview serves only `docs/` and listens on this computer's loopback interface. Stop it with Ctrl+C. If port 8000 is already in use, stop the previous preview first.
 
-On Windows PowerShell, if scripts are disabled, use `npm.cmd test` and `npm.cmd start`. No execution-policy changes are needed.
+On Windows PowerShell, if scripts are disabled, use `npm.cmd test` and `npm.cmd run start:demo`. No execution-policy changes are needed. `npm start` serves the unchanged configuration in `docs/config.js`; that may connect to the live database and must not be used for test sales. `?demo=1` also explicitly selects fictional demo data.
 
-## 2. Create a dedicated Supabase project
-Create a new project at https://supabase.com/dashboard. Do not use a production database for this first test.
+For all development checks after a fresh clone:
 
-In its SQL Editor, run these files in order (each in a separate query):
-1. `db/schema.sql` (creates restricted database tables and transactional RPC functions).
-2. `private/seed_stock.sql` (initialises your actual updated inventory; one-time only).
-3. Copy `db/configure_pin.example.sql` to `private/configure_pin.sql` (ignored by Git), replace both placeholders with two **different strong random passphrases of 12+ characters**, and run it. Keep these values private. Share only the shop passphrase with cashiers. Keep the admin passphrase with supervisors.
+```sh
+npm ci
+npm run test:all
+```
+
+The frontend and preview server need no runtime dependencies. All development testing is local; no hosted Supabase test project is created or required. `test:all` runs `npm test`, `test:db` and `test:browser`. The pinned development dependencies provide an isolated PostgreSQL 17 test process. `test:db` creates a unique temporary database, loads the existing schema, creates fictional products and temporary test credentials, and removes its own temporary database after testing. It does not read live configuration, private inventory, environment connection strings or actual PINs. It does not install a system database service. On Linux, run as a normal user, not root.
+
+`test:browser` uses an installed Chrome/Chromium in a temporary profile and blocks external browser requests. Set `POS_CHROME_PATH` if Chrome is installed elsewhere. It checks all four tabs at 1440, 768, 390 and 320 pixels, immediate promotion selection, cancellation, pending-checkout recovery, completed/cancelled reports, all four camp days, stock counts and downloaded stock/sales CSV files. CSV checks cover totals, all payment methods, quoted and multiline Unicode fields, blank unconfirmed prices, and cancelled records. Screenshots, downloaded fictional CSVs and its report are written to ignored `artifacts/browser/`.
+
+To test the cashier flow manually, add five sample badges: Automatic (best savings) selects Mix & Match with RM3 savings and RM27 payable. Choose No promotion and change quantities: no promotion stays selected. Choose Mix & Match to apply it immediately, or choose Automatic to follow the greatest eligible saving again. Quantity changes update the total without an approval button. Only fictional demo sales should be submitted during local testing.
+
+An uncertain checkout locks its basket and payment fields. **Retry same transaction** resubmits its saved ID and payload. **Check sales history** can confirm a completed or cancelled sale without submitting it again. A missing history entry does not prove failure and never clears the pending request. A known first-attempt SQL rejection, such as insufficient stock, confirms that no sale was recorded and unlocks the basket. After an earlier uncertain attempt, failed retries remain pending for reconciliation. Browser storage failures block new requests; restore browser storage and reload before retrying.
+
+## 2. Existing Supabase setup
+The existing live project already has its schema and stock. **Do not rerun the initial schema or stock import against it.** No live database update is required for this development phase. The pending-item migration remains deferred.
+
+Use isolated local PostgreSQL and fictional demo inventory for all development tests. Do not create a separate hosted Supabase project or run test transactions against the existing inventory database. Hosted RPC transport and physical-device network behaviour are outside local test coverage and remain deferred; they are not prerequisites for local development approval.
+
+For reference, the existing setup used `db/schema.sql` and the private one-time stock import. Do not execute those again on the live project. The sanitized `db/configure_pin.example.sql` contains placeholders only; any owner-approved PIN maintenance must use an ignored copy at `private/configure_pin.sql`. Never save actual PINs in the tracked template. Share only the shop passphrase with cashiers and keep the admin passphrase with supervisors.
 
 The private stock file was produced from 2026 Carnival Purchase Form(2).xlsx, Stock Reference, with available = source quantity - reserved. Do not upload this file or stock.json to a public repository. Existing product rows are not overwritten if the seed SQL is accidentally run again.
 
 ## 3. Connect the frontend
-In your Supabase project, copy the Project URL and **publishable** API key (or legacy anon key). Edit `docs/config.js`:
+The existing live connection in `docs/config.js` stays unchanged during development testing. For reference, browser configuration contains only the Project URL and **publishable** API key (or legacy anon key):
 ```js
 window.POS_CONFIG = {
   supabaseUrl: "https://YOUR_PROJECT_REF.supabase.co",
@@ -44,36 +63,33 @@ window.POS_CONFIG = {
 Never place a secret/service_role key, database password, shop passphrase or admin passphrase in browser code, GitHub, or configuration committed to Git. The publishable key is intentionally public; the SQL limits access to explicitly granted RPC functions and requires a shop session for stock and sales.
 
 ## 4. Publish on GitHub Pages
-Create a new GitHub repository (e.g. carnival-shop-pos). The .gitignore excludes private/; verify with git status before pushing. First run `git rev-parse --show-toplevel`: if it points to a parent folder such as Desktop, initialise a separate repository inside this project folder before staging anything. Never stage or commit the parent folder's files.
+The existing repository publishes branch `carnival-shop-pos`, folder `/docs`, at https://kahyikang.github.io/carnival-shop-pos/. Keep this hosting arrangement. Do not push, merge into the publishing branch, change Pages settings, or deploy without separate owner approval.
 
-From the extracted folder:
+Before preparing a local commit for review:
 ```sh
-git init
-git check-ignore private/stock.json private/seed_stock.sql
-git add .gitignore README.md AGENTS.md package.json docs db scripts tests
+git branch --show-current
+git status --short
+git check-ignore private/stock.json private/seed_stock.sql private/configure_pin.sql
+git diff
 git diff --cached --name-only
-git commit -m "Initial Carnival Shop POS"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/carnival-shop-pos.git
-git push -u origin main
 ```
 
-In GitHub repository Settings > Pages, choose **Deploy from a branch**, main, /docs, then Save. GitHub will provide your Pages URL. See https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site.
+Include `scripts/serve.mjs`, the sanitized `db/configure_pin.example.sql`, `package-lock.json`, frontend modules and tests in the reviewed change. Only the template containing placeholders belongs in Git; populated PIN scripts stay in ignored `private/`. Review the exact file list before any owner-approved push. Never stage files from a parent folder.
 
 GitHub Pages is public. The site requires a server-validated shared passphrase to access live records; the admin passphrase is required to mutate stock or cancel sales. A shared passphrase is less accountable than individual authentication. Do not share it outside the team. Rotate it via the PIN setup SQL if needed (existing sessions are invalidated). The provided login throttle is global, so wrong attempts can temporarily lock everybody out. This is an initial operational prototype, not a professionally audited payment system.
 
 ## 5. Test before using real sales
-Use a separate test Supabase project or a test copy of stock. `npm test` checks JavaScript pricing and the local preview server, including that private files cannot be served. Verify phone/laptop rendering, database deployment and two-device behaviour before going live; local tests do not verify the Supabase RPCs.
+Use fictional inventory in isolated local PostgreSQL. `npm test` checks pricing, promotion selection, checkout recovery and the preview server. `test:db` exercises the actual SQL functions with separate cashier connections; `test:browser` checks the browser workflow, reports, CSV exports and responsive layout. No hosted test project is required. Hosted testing remains deferred.
 - Confirm the actual product codes, prices and available quantities.
 - Test a RM6 basket of 3, 5, 10 and split-quantity combinations; scarves 2/3; bulk exactly RM250 and above; ensure no stacking. Choose other promotion manually.
 - Admin activates approved flash prices only after confirming cost, and selects eligible items for buy five free one.
-- Open the Pages link on two devices, enter the shared passphrase, select the same last unit. Only one completion should succeed; the other should get an unavailable-stock error.
+- Run simultaneous cashier requests through separate local PostgreSQL connections for the same last unit. Only one completion should succeed; the other should get an unavailable-stock error. Never perform this test through the live Pages site.
 - Simulate interrupted checkout, retry same request ID; there must be one sale only.
 - Cancel a test sale using admin passphrase and verify items return exactly once.
 - Confirm stock and transaction CSVs match. Reports exclude cancelled sales; exports include them with status.
 - Verify stock adjustments cannot overwrite stock changed by another cashier.
 - Confirm cash, QR and bank transfer records are accurate. Keep bank verification/manual refund outside POS.
-- Use a fresh production project/database and seed clean opening stock after testing; never erase actual sales to clear demo/test data.
+- Keep the existing live database, opening stock and transaction records intact. Only the unique temporary local test database is disposable; never reseed or erase actual sales to clear test data.
 
 ## Inventory decisions requiring confirmation
 - The new workbook has 111 product rows (including zero-stock and provisional items); 9,534 available units as recorded before pending holds.
@@ -90,8 +106,14 @@ Use a separate test Supabase project or a test copy of stock. `npm test` checks 
 - db/schema.sql: SQL migrations, restricted functions, database transaction rules
 - db/configure_pin.example.sql: private passphrase setup template, no real credentials
 - private/seed_stock.sql and stock.json: private import for Supabase, excluded from Git
-- tests/: pricing and local preview tests
-- scripts/serve.mjs: local preview server (only serves docs/, no Python dependency)
+- docs/promotions.js: automatic recommendations and immediate manual selection; uses unchanged pricing.js rules
+- docs/checkout.js: RPC handling, durable pending requests, same-ID retries and history reconciliation
+- tests/: pricing, promotion selection, checkout recovery and preview tests
+- tests/database/: existing SQL tested against fictional inventory in an isolated local PostgreSQL database
+- scripts/serve.mjs: local preview server and isolated demo mode (only serves docs/, no Python dependency)
+- scripts/verify-browser.mjs: isolated browser regression and responsive layout checks
 
 ## Operational caveats
-The database serializes sales and stock mutations inside transaction-scoped locks, checks stock server-side, and snapshots line prices. Client-side totals are not authoritative; the database recalculates. Synchronization uses an eight-second stock poll plus immediate refresh after checkout. No offline transactions. The SQL and real Supabase concurrency must be verified before use. Do not expose privileged keys. Maintain backups/export each day.
+The database serializes sales and stock mutations inside transaction-scoped locks, checks stock server-side, and snapshots line prices. Client-side totals are not authoritative; the database recalculates. Synchronization uses an eight-second stock poll plus immediate refresh after checkout. No offline transactions. SQL concurrency is tested locally with separate connections; hosted transport/network behaviour remains deferred. Do not expose privileged keys. Maintain backups/export each day.
+
+Pending recovery is tied to this browser's storage and the configured database URL. It cannot survive browser-data deletion or storage loss; an unresolved order must be reconciled by a supervisor before accepting payment again. Where supported, Web Locks coordinate checkout attempts across tabs on the same browser. Security improvements remain deferred during initial development and must be reviewed before actual camp operations.

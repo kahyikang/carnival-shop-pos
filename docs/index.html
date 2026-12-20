@@ -13,7 +13,7 @@
     <header class="top">
         <div class="brand"><span class="mark">C</span>
             <div><strong>Carnival Shop</strong><small>2026 camp point of sale</small></div>
-        </div><span id="connection" class="pill">Demo</span><button id="logout" class="secondary hidden">Lock</button>
+        </div><span id="connection" class="pill">Demo</span><a id="adminLink" class="admin-link" href="./admin.html" target="_blank" rel="noopener">Admin</a><button id="logout" class="secondary hidden">Lock</button>
     </header>
     <main id="gate" class="gate hidden">
         <div class="panel">
@@ -63,7 +63,8 @@
                 <div id="cartLines" class="cart-lines"></div>
                 <div class="totals">
                     <div><span>Subtotal</span><strong id="subtotal">RM0.00</strong></div><label for="promo">Promotion
-                        (one per order)</label><select id="promo"></select>
+                        (one per order)</label><select id="promo" aria-describedby="promoRecommendation"></select>
+                    <p id="promoRecommendation" class="promotion-note" role="status"></p>
                     <div><span>Discount</span><strong id="discount" class="green">RM0.00</strong></div>
                     <div class="grand"><span>Payable</span><strong id="total">RM0.00</strong></div>
                 </div><label>Payment method<select id="payment">
@@ -72,7 +73,10 @@
                         <option>Bank Transfer</option>
                     </select></label><label id="cashLabel">Cash received (RM)<input id="received" type="number" min="0"
                         step="0.01" inputmode="decimal" placeholder="Optional"></label><span id="change"
-                    class="muted"></span><button class="primary checkout-button" id="complete">Complete
+                    class="muted"></span>
+                <div id="checkoutStatus" role="status" aria-live="polite" class="checkout-status hidden"></div>
+                <button id="checkPending" type="button" class="secondary hidden">Check sales history</button>
+                <button class="primary checkout-button" id="complete">Complete
                     sale</button><small>Verify payment before completing a sale. No bank integration.</small>
             </aside>
         </section>
