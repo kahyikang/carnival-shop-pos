@@ -146,6 +146,7 @@ try{
   await evaluate("for(let i=0;i<2;i++)document.querySelector('.product[data-code=\"DEMO-S01\"]').click()");
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix_scarf');
   assert.equal(await evaluate("document.getElementById('total').textContent"),'RM79.00');
+  assert.doesNotMatch(await evaluate("document.getElementById('checkout').innerText"),/Best saving:|Verify payment before completing a sale/);
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:1000,deviceScaleFactor:1,mobile:true},sessionId);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('#promoBreakdown > div')].map(row=>[
     row.querySelector('dt').firstChild.nodeValue,row.querySelector('small').textContent,row.querySelector('dd').textContent

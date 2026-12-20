@@ -104,6 +104,7 @@ try {
   await evaluate("document.exitFullscreen()");
   await navigate('/gacha.html?mock=1');
   await waitFor("document.getElementById('start')?.disabled===false");
+  assert.equal(await evaluate("document.getElementById('stockStatus').textContent"),'');
   assert.equal(await evaluate("document.getElementById('glass').offsetHeight"),smallPoolHeight);
   assert.deepEqual(await evaluate(`(() => {
     const balls=[...document.querySelectorAll('#capsules .capsule')];
@@ -134,6 +135,7 @@ try {
       if(released)window.capsuleSteps.released=new URL(released.src).pathname;
     }).observe(document.getElementById('glass'),{childList:true,subtree:true});`);
   await evaluate("for(let i=0;i<15;i++)document.getElementById('start').click()");
+  assert.equal(await evaluate("document.getElementById('stockStatus').textContent"),'');
   await waitFor("document.getElementById('claw').dataset.target==='2016-P02'");
   assert.equal(await evaluate("document.getElementById('start').disabled"),true);
   await waitFor("document.getElementById('result')?.hidden===false",14000);

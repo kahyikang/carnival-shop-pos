@@ -92,14 +92,12 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
  $('promo').value=p.selected;
  drawPromotionBreakdown(p);
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
- $('promoRecommendation').textContent=pending?'Promotion saved with pending transaction.':p.count?(p.recommended.discount>0?'Best saving: '+p.recommended.label+' · Save '+money(p.recommended.discount):'No eligible discount for this basket.'):'';
- $('promoRecommendation').classList.toggle('hidden',!p.count);
  $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
  $('complete').textContent=pending?'Retry same transaction':'Complete sale';
  for(const id of ['promo','gacha','clear','cashier','payment','received'])$(id).disabled=frozen;
  syncCampDay();
  $('checkPending').classList.toggle('hidden',!pending);$('checkPending').disabled=busy;
- const status=checkoutSession.storageError||(pending?(busy?'Checking transaction. Keep this page open.':checkoutMessage||'Outcome not yet confirmed. Retry this same transaction; do not take payment again.')+' Transaction '+checkoutSession.pending.request.p_id+' · '+money(p.total):checkoutMessage);
+ const status=checkoutSession.storageError||(pending?(busy?'Keep this page open.':checkoutMessage||'Outcome not yet confirmed. Retry this same transaction; do not take payment again.')+' Transaction '+checkoutSession.pending.request.p_id+' · '+money(p.total):checkoutMessage);
  $('checkoutStatus').textContent=status;$('checkoutStatus').classList.toggle('hidden',!status);
  const raw=$('received').value, cash=$('payment').value==='Cash';$('cashLabel').classList.toggle('hidden',!cash);$('change').textContent=cash&&raw? (Number(raw)*100<p.total?'Cash received is insufficient.':'Change '+money(Math.round(Number(raw)*100)-p.total)):'';
 }

@@ -30,7 +30,7 @@ window.opener = null;
 if (demo) $('posLink').href = './index.html?demo=1';
 $('fullscreen').disabled = !document.fullscreenEnabled;
 
-function setPhase(next, status, error = false) {
+function setPhase(next, status = '', error = false) {
   phase = next;
   $('glass').dataset.phase = next;
   $('start').disabled = next !== 'ready';
@@ -150,11 +150,11 @@ function poolReady(pool) {
 }
 
 async function refresh() {
-  setPhase('loading','Checking prize pool…');
+  setPhase('loading');
   try {
     const pool = await readPool();
     renderCapsules(pool);
-    if (poolReady(pool)) setPhase('ready',demo ? 'Demo mode' : 'Ready');
+    if (poolReady(pool)) setPhase('ready',demo ? 'Demo mode' : '');
   } catch (error) {
     $('capsules').replaceChildren();
     setPhase('blocked','Inventory unavailable. '+error.message,true);
@@ -286,7 +286,7 @@ function reveal(item, animate = true) {
 
 async function start() {
   if (phase !== 'ready') return;
-  setPhase('rolling','Checking stock for this roll…');
+  setPhase('rolling');
   if (sound) audio?.resume().catch(()=>{});
   let selected;
   try {
@@ -296,7 +296,6 @@ async function start() {
     sessionStorage.setItem(storageKey,JSON.stringify(award));
     selected = award;
     renderCapsules(pool);
-    setPhase('rolling','');
     tones([392,494,587]);
     await catchCapsule(selected);
   } catch (error) {
