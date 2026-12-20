@@ -7,7 +7,7 @@ import {demoProducts} from '../docs/gacha-pool.js';
 
 const server=createPreviewServer({demo:true});
 const serve=server.listeners('request')[0];
-const decals=new Set(['doraemon','scout-group','dorami','suneo','shizuka','gian'].map(name=>'/assets/gacha/'+name+'.png'));
+const decals=new Set(['doraemon','dorami','suneo','shizuka','gian'].map(name=>'/assets/gacha/'+name+'.png'));
 const missingDecals=new Set();
 let simulateMissingDecals=true;
 server.removeListener('request',serve);
@@ -62,7 +62,7 @@ try {
     await new Promise(resolve=>setTimeout(resolve,50));
   }
   assert.equal(await evaluate("document.querySelectorAll('[data-decal]:not([hidden])').length"),0);
-  assert.equal(missingDecals.size,6);
+  assert.equal(missingDecals.size,decals.size);
   simulateMissingDecals=false;
   await browser.reload();
   await waitFor("document.getElementById('start')?.disabled===false");
@@ -71,7 +71,10 @@ try {
   assert.equal(await evaluate("document.querySelector('.pocket')"),null);
   await waitFor("document.querySelectorAll('#capsules img').length===7 && [...document.querySelectorAll('#capsules img')].every(img=>img.naturalWidth>0)");
   assert.equal(await evaluate("new Set([...document.querySelectorAll('#capsules img')].map(img=>img.src)).size"),7);
-  await waitFor("document.querySelectorAll('[data-decal]:not([hidden]) img').length===6");
+  await waitFor("document.querySelectorAll('[data-decal]:not([hidden]) img').length===5");
+  await waitFor("document.querySelector('img.portal')?.naturalWidth>0");
+  assert.equal(await evaluate("document.querySelector('img.portal').getAttribute('src')"),'./assets/gacha/door.jpg');
+  assert.equal(await evaluate("document.querySelector('[data-decal=\"scout-group\"]')"),null);
   assert.doesNotMatch(await evaluate("document.body.innerText"),/Cashier:/);
   for(const width of [1440,768,390,320]){
     await viewport(width);await noOverflow('Gacha '+width);await snapshot('idle-'+width);
@@ -131,8 +134,8 @@ try {
   assert.deepEqual(await evaluate('window.calls'),[]);
   for (const width of [320,1440]) {
     await viewport(width);
-    for (const name of ['gian','scout-group']) {
-      await evaluate(`document.querySelector('#prizeImage img').src='./assets/gacha/${name}.png'`);
+    for (const [path,portrait] of [['./assets/gacha/gian.png',true],['./item-photos/2014-B04.jpg',false]]) {
+      await evaluate(`document.querySelector('#prizeImage img').src=${JSON.stringify(path)}`);
       await waitFor("document.querySelector('#prizeImage img').complete && document.querySelector('#prizeImage img').naturalWidth>0");
       const size=await evaluate(`(() => {
         const frame=document.getElementById('prizeImage').getBoundingClientRect();
@@ -146,7 +149,7 @@ try {
           portrait:image.naturalHeight>image.naturalWidth,
         };
       })()`);
-      assert.deepEqual(size,{square:true,fits:true,fit:'contain',portrait:name==='gian'});
+      assert.deepEqual(size,{square:true,fits:true,fit:'contain',portrait});
     }
     await noOverflow('Prize result '+width);
   }
