@@ -2,6 +2,7 @@ import {itemPhoto} from './item-photos.js?v=3';
 import {money} from './pricing.js';
 import {createRpc} from './checkout.js';
 import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,promotionEligibility,malaysiaTime} from './admin-core.js';
+import {confirmAction} from './confirm-dialog.js?v=1';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
@@ -215,7 +216,16 @@ function openProduct(product=null){
 }
 $('newProduct').onclick=()=>openProduct();
 for(const id of ['productPrice','productCost','productCategory','productPending','productBuy5','productFlash'])$(id).addEventListener('input',updateEligibility);
-$('reloadProduct').onclick=async()=>{if(!editing||frozen())return;if(!confirm('Reload the latest values and discard these unsaved edits?'))return;try{const code=editing.code;await loadProducts();openProduct(products.find(p=>p.code===code))}catch(error){handleError(error)}};
+$('reloadProduct').onclick=async()=>{
+  if(!editing||frozen())return;
+  const code=editing.code;
+  if(!await confirmAction({
+    title:'Reload product?',message:'Unsaved edits will be discarded.',
+    confirmLabel:'Reload product',cancelLabel:'Keep editing',destructive:true,
+  }))return;
+  if(!access.valid()||frozen()||editing?.code!==code)return;
+  try{await loadProducts();openProduct(products.find(p=>p.code===code))}catch(error){handleError(error)}
+};
 
 async function processResult(result){
   if(result.kind==='applied'){

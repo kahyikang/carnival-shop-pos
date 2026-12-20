@@ -10,7 +10,7 @@ const checks=[];
 try{
   browser=await createBrowserSession({base:preview.base,artifacts});
   const {evaluate,click,waitFor}=browser;
-  await browser.init('window.confirm=()=>true;');await browser.navigate('/admin.html');
+  await browser.navigate('/admin.html');
   await waitFor("!document.getElementById('shopGate').classList.contains('hidden')");
   const fill=async values=>evaluate('(()=>{for(const [id,value] of '+JSON.stringify(Object.entries(values))+'){const el=document.getElementById(id);if(typeof value==="boolean")el.checked=value;else el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));}})()');
   const submit=id=>evaluate('document.getElementById('+JSON.stringify(id)+').requestSubmit()');
@@ -52,6 +52,18 @@ try{
   assert.equal(await evaluate("[...document.getElementById('categoryChoices').options].some(option=>option.value==='New category')"),true);
   assert.equal(await evaluate("[...document.getElementById('collectionChoices').options].some(option=>option.value==='2028')"),true);
   await click(action('UI-NEW','edit'));assert.equal(await evaluate("document.getElementById('productCode').readOnly"),true);
+  await fill({productName:'Unsaved name'});
+  await click('#reloadProduct');
+  await evaluate(`new Promise(resolve=>{
+    const dialog=document.getElementById('actionDialog');
+    dialog.addEventListener('close',()=>resolve(),{once:true});
+    dialog.querySelector('[value="cancel"]').click();
+  })`);
+  assert.equal(await evaluate("document.getElementById('productName').value"),'Unsaved name');
+  await click('#reloadProduct');
+  await click('#actionDialog [value="accept"]');
+  await waitFor(`document.getElementById('productName').value==='New "Local" item'`);
+  checks.push('reloading an Admin edit uses an in-app confirmation and keeps unsaved changes on dismissal');
   await fill({productPrice:'6',productCost:'4',productPending:false});await submit('productForm');
   await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
   const stockChange=async(kind,quantity,reason)=>{

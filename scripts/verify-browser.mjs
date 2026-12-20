@@ -86,6 +86,14 @@ try{
     throw Error('Browser condition was not met: '+expression);
   };
   const click=async selector=>{await evaluate('document.querySelector('+JSON.stringify(selector)+').click()')};
+  const closeAction=async value=>{
+    await waitFor("document.getElementById('actionDialog')?.open");
+    await evaluate(`new Promise(resolve=>{
+      const dialog=document.getElementById('actionDialog');
+      dialog.addEventListener('close',()=>resolve(),{once:true});
+      dialog.querySelector('[value="'+${JSON.stringify(value)}+'"]').click();
+    })`);
+  };
   const snapshot=async name=>{
     const {data}=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true},sessionId);
     await writeFile(join(artifacts,name+'.png'),Buffer.from(data,'base64'));
@@ -115,7 +123,30 @@ try{
   await send('Page.navigate',{url:base+'/?demo=1'},sessionId);
   await waitFor("document.querySelectorAll('.product').length===6");
   assert.match(await evaluate("document.getElementById('connection').textContent"),/DEMO/);
-  await evaluate("window.confirm=()=>true; document.getElementById('cashier').value='Fictional browser counter'; for(let i=0;i<5;i++)document.querySelector('[data-code=\"DEMO-B01\"]').click()");
+  await click('[data-code="DEMO-B01"]');
+  await click('#clear');
+  await waitFor("document.getElementById('actionDialog')?.open");
+  assert.equal(await evaluate("document.activeElement.textContent"),'Keep basket');
+  await closeAction('cancel');
+  assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
+  await click('#gacha');
+  await waitFor("document.getElementById('actionDialog').open");
+  assert.equal(await evaluate("document.getElementById('gacha').checked"),false);
+  await evaluate("document.getElementById('actionDialog').addEventListener('close',()=>{window.escapeClosed=true},{once:true})");
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);
+  await waitFor("window.escapeClosed===true");
+  assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
+  await click('#gacha');
+  await closeAction('accept');
+  await waitFor("document.getElementById('gacha').checked && document.getElementById('cartCount').textContent==='0'");
+  await click('#gacha');
+  await click('[data-code="DEMO-B01"]');
+  await click('#clear');
+  await closeAction('accept');
+  await waitFor("document.getElementById('cartCount').textContent==='0'");
+  checks.push('clear basket and switch mode dialogs preserve the basket on dismissal and clear only on confirmation');
+  await evaluate("document.getElementById('cashier').value='Fictional browser counter'; for(let i=0;i<5;i++)document.querySelector('[data-code=\"DEMO-B01\"]').click()");
   assert.equal(await evaluate("document.getElementById('total').textContent"),'RM27.00');
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.match(await evaluate("document.getElementById('promo').selectedOptions[0].textContent"),/Auto/);
@@ -156,6 +187,12 @@ try{
   ]);
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
+  assert.equal(await evaluate("document.querySelector('#actionDialog .dialog-amount').textContent"),'RM79.00');
+  await snapshot('320-payment-confirmation');
+  await closeAction('cancel');
+  assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'10');
+  await click('#complete');
+  await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length"),1);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix_scarf');
@@ -176,7 +213,13 @@ try{
 
   await click('[data-tab="sales"]');
   assert.match(await evaluate("document.querySelector('.sale-card details p').textContent"),/Mix & Match \+ Scarf bundle/);
-  await evaluate("window.prompt=()=> 'Fictional test only';document.querySelector('.cancel').click()");
+  await click('.cancel');
+  await waitFor("document.getElementById('cancelSaleDialog').open");
+  assert.equal(await evaluate("document.getElementById('cancelSalePin').type"),'password');
+  await click('#keepSale');
+  await click('.cancel');
+  await evaluate("document.getElementById('cancelSaleReason').value='Fictional test only';document.getElementById('cancelSalePin').value='demo-pin'");
+  await click('#confirmCancelSale');
   await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales[0].status==='cancelled'");
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),120);
   checks.push('fictional demo cancellation restores stock');
@@ -210,6 +253,7 @@ try{
     }
     assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
     await click('#complete');
+    await closeAction('accept');
     await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales.length==="+(previous+1)+" && document.getElementById('cartCount').textContent==='0'");
   };
   await makeSale({day:2,cashier:'@Counter, "测试"',payment:'Cash',items:[['DEMO-B01',3]],total:'RM17.00'});
@@ -286,7 +330,8 @@ try{
   assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'4',disabled:false});
   await evaluate("window.testDate='2026-12-22T16:00:00Z';window.dispatchEvent(new Event('focus'))");
   assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'1',disabled:true});
-  await evaluate("window.confirm=()=>true;document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
+  await evaluate("document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
+  await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
   const id=await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))[0]");
   assert.equal(await evaluate("document.getElementById('clear').disabled"),true);

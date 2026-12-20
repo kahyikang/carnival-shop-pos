@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#182f2c">
     <title>Carnival Shop POS</title>
-    <link rel="stylesheet" href="./style.css?v=promotion-breakdown">
+    <link rel="stylesheet" href="./style.css?v=action-dialog">
 </head>
 
 <body>
@@ -134,9 +134,9 @@
             </div>
         </section>
     </main>
-    <dialog id="editDialog">
+    <dialog id="editDialog" aria-labelledby="editTitle">
         <form id="editForm">
-            <h2>Adjust stock</h2>
+            <h2 id="editTitle">Adjust stock</h2>
             <p id="editName"></p><label>Available units<input id="editQty" type="number" min="0" step="1"
                     required></label><label>Selling price (RM)<input id="editPrice" type="number" min="0.01" step=".01"
                     required></label><label>Unit cost (optional RM)<input id="editCost" type="number" min="0"
@@ -150,8 +150,22 @@
             <p id="editError" role="alert"></p>
         </form>
     </dialog>
+    <dialog id="cancelSaleDialog" class="action-dialog" aria-labelledby="cancelSaleTitle" aria-describedby="cancelSaleMessage">
+        <form id="cancelSaleForm">
+            <h2 id="cancelSaleTitle">Cancel sale?</h2>
+            <p class="dialog-message" id="cancelSaleMessage">Stock will be restored. Handle any refund separately.</p>
+            <p class="dialog-amount" id="cancelSaleAmount"></p>
+            <label>Reason<input id="cancelSaleReason" required maxlength="200"></label>
+            <label>Administrator PIN<input id="cancelSalePin" type="password" autocomplete="current-password" required></label>
+            <p id="cancelSaleError" class="dialog-error" role="alert"></p>
+            <div class="actions">
+                <button type="button" id="keepSale" class="secondary" autofocus>Keep sale</button>
+                <button id="confirmCancelSale" class="danger">Cancel sale</button>
+            </div>
+        </form>
+    </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=checkout-copy"></script>
+    <script type="module" src="./app.js?v=action-dialog"></script>
 </body>
 
 </html>

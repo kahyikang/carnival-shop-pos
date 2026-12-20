@@ -21,3 +21,14 @@
 .promotion-breakdown dt,.promotion-breakdown dd{font-weight:650}
 .promotion-breakdown dd{margin:0;color:var(--green);white-space:nowrap}
 .promotion-breakdown small{display:block;margin-top:2px;font-weight:400}
+dialog{box-shadow:0 24px 72px #0d2d2352}
+dialog::backdrop{background:#102c24a6}
+.action-dialog{width:min(420px,calc(100% - 24px));padding:clamp(16px,5vw,24px)}
+.action-dialog h2{margin:0;font-size:22px;line-height:1.2}
+.dialog-message{margin:10px 0 16px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.dialog-amount{margin:0 0 16px;padding:12px 14px;background:var(--accent);border-radius:10px;color:var(--green);font-size:24px;font-weight:750}
+.dialog-error{margin:10px 0;color:#872a20;overflow-wrap:anywhere}
+.dialog-error:empty{display:none}
+.action-dialog .actions{margin-top:18px;flex-wrap:wrap}
+.danger{background:#a52e36;color:white}
+.danger:hover:not(:disabled){background:#84232b}
