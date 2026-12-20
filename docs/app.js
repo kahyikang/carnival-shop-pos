@@ -1,5 +1,5 @@
 import {money} from './pricing.js';
-import {itemPhoto} from './item-photos.js?v=2';
+import {itemPhoto} from './item-photos.js?v=3';
 import {PromotionSelection} from './promotions.js';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
