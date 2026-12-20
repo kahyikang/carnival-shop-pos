@@ -5,7 +5,7 @@ A responsive, dependency-free browser point-of-sale app for the four-day camp. I
 - Repository: https://github.com/kahyikang/carnival-shop-pos
 - Website: https://kahyikang.github.io/carnival-shop-pos/ (there is no `/docs/` suffix in the public URL).
 - GitHub Pages publishes branch **`carnival-shop-pos`**, folder **`/docs`**. The repository default branch is `main`; changing `main` alone does not deploy this site.
-- This development phase starts from deployed commit `ab7cdb4` on local branch `dev/promotion-checkout-reliability`. Publishing requires separate owner approval.
+- This development phase starts from deployed commit `ab7cdb4` on local branch `dev/promotion-checkout-reliability`. The owner has authorized publishing completed, tested updates to the existing GitHub Pages branch.
 - The owner approved GitHub Pages publication of this reviewed frontend on 20 December 2026. The Admin database migration remains unapplied by this development work and needs separate approval before its merchandise controls can operate.
 
 ## Before going live
@@ -93,7 +93,7 @@ window.POS_CONFIG = {
 Never place a secret/service_role key, database password, shop passphrase or admin passphrase in browser code, GitHub, or configuration committed to Git. The publishable key is intentionally public; the SQL limits access to explicitly granted RPC functions and requires a shop session for stock and sales.
 
 ## 4. Publish on GitHub Pages
-The existing repository publishes branch `carnival-shop-pos`, folder `/docs`, at https://kahyikang.github.io/carnival-shop-pos/. Keep this hosting arrangement. Do not push, merge into the publishing branch, change Pages settings, or deploy without separate owner approval.
+The existing repository publishes branch `carnival-shop-pos`, folder `/docs`, at https://kahyikang.github.io/carnival-shop-pos/. Publish completed updates after local testing, then verify the hosted release. Changes to Pages settings or live SQL still require separate owner approval. Coordinate checkout releases that depend on a live migration with that migration.
 
 Before preparing a local commit for review:
 ```sh

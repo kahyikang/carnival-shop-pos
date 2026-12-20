@@ -53,7 +53,7 @@ try {
   await navigate('/index.html');
   await waitFor("document.querySelector('#gachaLink')?.getAttribute('href')==='./gacha.html'");
   await navigate('/gacha.html');
-  await waitFor("!document.getElementById('start').disabled");
+  await waitFor("document.getElementById('start')?.disabled===false");
   // Decals load independently of the prize pool.
   for(let attempt=0;attempt<100&&missingDecals.size<decals.size;attempt++){
     await new Promise(resolve=>setTimeout(resolve,50));
@@ -62,7 +62,7 @@ try {
   assert.equal(missingDecals.size,6);
   simulateMissingDecals=false;
   await browser.reload();
-  await waitFor("!document.getElementById('start').disabled");
+  await waitFor("document.getElementById('start')?.disabled===false");
   assert.match(await evaluate("document.getElementById('stockStatus').textContent"),/Demo/);
   assert.equal(await evaluate("document.querySelectorAll('#capsules .capsule').length"),30);
   await waitFor("document.querySelectorAll('#capsules img').length===7 && [...document.querySelectorAll('#capsules img')].every(img=>img.naturalWidth>0)");
@@ -76,7 +76,7 @@ try {
   await waitFor("document.fullscreenElement?.id==='arcade'");
   await evaluate("document.exitFullscreen()");
   await navigate('/gacha.html?mock=1');
-  await waitFor("!document.getElementById('start').disabled");
+  await waitFor("document.getElementById('start')?.disabled===false");
   await evaluate(`window.capsuleSteps = {};
     window.startedAt=performance.now();
     new MutationObserver(() => {
@@ -88,7 +88,7 @@ try {
   await evaluate("for(let i=0;i<15;i++)document.getElementById('start').click()");
   await waitFor("document.getElementById('claw').dataset.target==='2016-P02'");
   assert.equal(await evaluate("document.getElementById('start').disabled"),true);
-  await waitFor("!document.getElementById('result').hidden",14000);
+  await waitFor("document.getElementById('result')?.hidden===false",14000);
   const elapsed=await evaluate("performance.now()-window.startedAt");
   assert.ok(elapsed>=6800&&elapsed<9500,'Claw should take about seven seconds, observed '+elapsed+' ms');
   assert.equal(await evaluate("document.getElementById('glass').dataset.animationError"),undefined);
@@ -100,11 +100,32 @@ try {
   assert.deepEqual(await evaluate('window.calls'),['pos_stock','pos_stock']);
   await snapshot('grand-prize');
   await browser.reload();
-  await waitFor("!document.getElementById('result').hidden");
+  await waitFor("document.getElementById('result')?.hidden===false");
   assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
   assert.deepEqual(await evaluate('window.calls'),[]);
+  for (const width of [320,1440]) {
+    await viewport(width);
+    for (const name of ['gian','scout-group']) {
+      await evaluate(`document.querySelector('#prizeImage img').src='./assets/gacha/${name}.png'`);
+      await waitFor("document.querySelector('#prizeImage img').complete && document.querySelector('#prizeImage img').naturalWidth>0");
+      const size=await evaluate(`(() => {
+        const frame=document.getElementById('prizeImage').getBoundingClientRect();
+        const image=document.querySelector('#prizeImage img');
+        const bounds=image.getBoundingClientRect();
+        return {
+          square:Math.abs(frame.width-frame.height)<1,
+          fits:bounds.left>=frame.left-1 && bounds.right<=frame.right+1 &&
+            bounds.top>=frame.top-1 && bounds.bottom<=frame.bottom+1,
+          fit:getComputedStyle(image).objectFit,
+          portrait:image.naturalHeight>image.naturalWidth,
+        };
+      })()`);
+      assert.deepEqual(size,{square:true,fits:true,fit:'contain',portrait:name==='gian'});
+    }
+    await noOverflow('Prize result '+width);
+  }
   await click('#next');
-  await waitFor("!document.getElementById('start').disabled");
+  await waitFor("document.getElementById('start')?.disabled===false");
   assert.deepEqual(await evaluate('window.calls'),['pos_stock']);
   await evaluate("window.poolMode='missing';document.getElementById('start').click()");
   await waitFor("document.getElementById('stockStatus').textContent.includes('Scarf')");

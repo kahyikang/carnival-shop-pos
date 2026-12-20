@@ -29,7 +29,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffdc69;outline-offset:4p
 .pocket{position:absolute;width:24%;height:17%;bottom:-5%;left:38%;border:3px solid #9fd8fe;border-radius:0 0 45% 45%;background:#e8f6ff;box-shadow:inset 0 8px 12px #375ba9;z-index:3}
 .capsule{--shell:#ff8ab3;position:absolute;width:clamp(29px,7.3%,74px);aspect-ratio:1;display:grid;place-items:center;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #efffffbc;background:linear-gradient(180deg,#bceeff5c 0 49%,#f3e9ffad 50% 52%,var(--shell) 53% 100%);box-shadow:inset -8px -6px 13px #081a4e55,0 7px 8px #03173d99}
 .capsule::after{content:"";position:absolute;width:36%;height:14%;top:10%;left:14%;border-radius:50%;background:#fff8;transform:rotate(-25deg)}
-.capsule img,.capsule svg,.prize-image img,.prize-image svg{width:64%;height:64%;object-fit:contain;border-radius:8px}
+.capsule img,.capsule svg{width:64%;height:64%;object-fit:contain;border-radius:8px}
 [data-category="grand"]{--shell:#ffd150}
 [data-category="scarf"]{--shell:#a684ff}
 [data-category="bag"]{--shell:#40d8b5}
@@ -59,9 +59,14 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffdc69;outline-offset:4p
 .result h2{margin:0;color:var(--gold);font-size:clamp(1.2rem,4vw,2.6rem)}
 .result strong{font-size:clamp(1rem,2.7vw,1.6rem)}
 .result p{margin:0}
-.prize-image{width:min(31vw,146px);height:min(31vw,146px);display:grid;place-items:center;border-radius:50%;background:#e8f4ff;box-shadow:0 0 20px #54d6ff7a}
-.prize-image img,.prize-image svg{width:85%;height:85%}
-.reveal-capsule{position:relative}
+.reveal-capsule{--prize-size:min(31vw,146px);position:relative;flex:none;width:var(--prize-size);height:var(--prize-size)}
+.prize-image{
+  width:100%;height:100%;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);
+  overflow:hidden;border-radius:18px;background:#e8f4ff;box-shadow:0 0 20px #54d6ff7a;
+}
+.prize-image img,.prize-image svg{
+  display:block;width:100%;height:100%;min-width:0;min-height:0;padding:10%;object-fit:contain;
+}
 .shell{display:none;position:absolute;left:0;width:100%;height:50%;border:2px solid #f1ffffce;background:linear-gradient(130deg,#e1fcff,var(--shell,#82c9ff));pointer-events:none}
 .celebrating .shell{display:block;animation:open-capsule .72s cubic-bezier(.15,.7,.3,1) both}
 .top-shell{top:0;border-radius:100px 100px 0 0;--lift:-68px;--turn:-18deg}

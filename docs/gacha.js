@@ -274,7 +274,7 @@ function reveal(item, animate = true) {
     if (!reducedMotion.matches) {
       $('prizeImage').animate([
         {transform:'scale(.24)',opacity:0},
-        {transform:'scale(1.12)',opacity:1,offset:.68},
+        {transform:'scale(.95)',opacity:1,offset:.68},
         {transform:'scale(1)',opacity:1},
       ],{duration:category.id==='grand'?1250:category.id==='scarf'?900:620});
     }
