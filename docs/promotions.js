@@ -1,4 +1,4 @@
-import {options} from './pricing.js?v=flash-campaign';
+import {options} from './pricing.js?v=custom-flash';
 
 // Selection changes the cashier workflow only. All discounts come from pricing.js.
 export class PromotionSelection {

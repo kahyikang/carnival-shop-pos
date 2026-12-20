@@ -237,5 +237,32 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.equal((await db.rpc('pos_checkout',flash)).total_cents,500);
     await assert.rejects(db.rpc('pos_checkout',{...order,p_id:crypto.randomUUID()}),/Promotion not applicable/);
     assert.equal((await db.rpc('pos_checkout',order)).total_cents,4800);
+
+    const flexible=await readFile(new URL('../../db/migrations/008_flexible_flash_and_bundles.sql',import.meta.url),'utf8');
+    const validator=(await owner.query("select pg_get_functiondef('pos_private.validate_merchandise(pos_private.products)'::regprocedure) as definition")).rows[0].definition;
+    const variedValidator=validator
+      .replace('if r.flash_price_cents is not null then','IF r.flash_price_cents IS NOT NULL\n  THEN')
+      .replace('or (r.price_cents=600 and r.flash_price_cents=500)','\n      or (r.price_cents = 600 and r.flash_price_cents = 510)')
+      .replace('Flash price not in approved plan','Flash price does not match the shop plan');
+    assert.notEqual(variedValidator,validator);
+    await owner.query(variedValidator);
+    await owner.query(flexible);await owner.query(flexible);
+    const current=(await db.rpc('pos_admin_products',session)).products.find(p=>p.code==='PROMO-TEST');
+    const mutation=await db.rpc('pos_admin_mutate',{...session,p_id:crypto.randomUUID(),p_action:'edit',p_code:current.code,
+      p_expected_version:current.version,p_data:{flash_price_cents:200},p_reason:'Fictional custom price'});
+    assert.equal(mutation.status,'applied',mutation.error);
+    await owner.query(`insert into pos_private.products(code,name,category,collection,opening_stock,stock,price_cents,pending)
+      values ('MIX-008','Test badge','Badges','Local',20,20,600,false),
+             ('SCARF-008','Test scarf','Scarves','Local',20,20,2000,false)`);
+    const mixed=request({p_token:shopToken,p_promotion:'flash_mix_scarf',p_expected_total:5400,
+      p_items:[{code:'PROMO-TEST',qty:1},{code:'MIX-008',qty:3},{code:'SCARF-008',qty:2}]});
+    assert.equal((await db.rpc('pos_checkout',mixed)).total_cents,5400);
+    await assert.rejects(db.rpc('pos_checkout',{...mixed,p_id:crypto.randomUUID(),p_expected_total:5300}),/Price or promotion changed/);
+    const settings=await db.rpc('pos_flash_campaign',{p_token:shopToken});
+    await db.rpc('pos_admin_flash_campaign',{...config,p_version:settings.version});
+    const buyWithBundles=request({p_token:shopToken,p_promotion:'buy5_mix_scarf',p_expected_total:6400,
+      p_items:[{code:'COST-TEST',qty:3},{code:'MIX-008',qty:3},{code:'SCARF-008',qty:2}]});
+    assert.equal((await db.rpc('pos_checkout',buyWithBundles)).total_cents,6400);
+    assert.equal((await db.rpc('pos_checkout',mixed)).total_cents,5400);
   });
 });

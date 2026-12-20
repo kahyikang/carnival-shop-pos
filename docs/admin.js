@@ -1,7 +1,7 @@
 import {itemPhoto} from './item-photos.js?v=3';
-import {money,buyFreeEligible} from './pricing.js?v=flash-campaign';
+import {money} from './pricing.js?v=custom-flash';
 import {createRpc} from './checkout.js';
-import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,promotionEligibility,malaysiaTime} from './admin-core.js';
+import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js';
 import {confirmAction} from './confirm-dialog.js?v=1';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -88,25 +88,27 @@ for(const id of ['adminSearch','filterCategory','filterCollection','filterStatus
 $('refreshAdmin').onclick=()=>loadProducts().catch(handleError);
 for(const button of document.querySelectorAll('[data-close]'))button.onclick=()=>$(button.dataset.close).close();
 
-function promotionRows(search=$('promotionSearch').value.trim().toUpperCase()) {
+function promotionRows(filtered=true) {
   const flash=$('bulkPromotion').value==='flash';
-  return products.filter(product=>product.code.toUpperCase().includes(search)).map(product=>{
-    const rules=promotionEligibility(product);
-    const eligible=product.active!==false&&!product.pending&&product.price_cents!=null&&
-      (flash?rules.flash!=null&&product.cost_cents!=null&&product.cost_cents<=rules.flash:
-        buyFreeEligible(product,flashCampaign.buy_quantity,flashCampaign.free_quantity));
+  const search=$('promotionSearch').value.trim().toUpperCase();
+  const category=$('promotionCategory').value,status=$('promotionStatus').value;
+  return products.filter(product=>product.active!==false&&!product.pending&&product.price_cents!=null&&product.stock>0)
+  .map(product=>{
     return {
-      product, eligible,
+      product,
       enabled:flash?product.flash_price_cents!=null:product.buy5_enabled,
       field:flash?'flash_price_cents':'buy5_enabled',
-      enabledValue:flash?rules.flash:true,
       disabledValue:flash?null:false,
     };
-  });
+  }).filter(({product,enabled})=>!filtered||(
+    (product.code+' '+product.name).toUpperCase().includes(search)&&(!category||product.category===category)&&
+    (!status||enabled===(status==='enabled'))
+  ));
 }
 
 function drawPromotionRows() {
   $('buyFreeFields').classList.toggle('hidden',$('bulkPromotion').value!=='buy5');
+  $('specialPriceField').classList.toggle('hidden',$('bulkPromotion').value!=='flash');
   $('campaignStatus').textContent=flashCampaign.mode==='off'?'Flash Sale is off':
     flashCampaign.mode==='flash'?'Active offer: Flash Sale prices':
       'Active offer: Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity;
@@ -114,24 +116,26 @@ function drawPromotionRows() {
   $('endCampaign').disabled=frozen()||flashCampaign.mode==='off';
   $('campaignBuy').disabled=frozen();$('campaignFree').disabled=frozen();
   const rows=promotionRows();
-  $('promotionItems').innerHTML=rows.map(({product,eligible,enabled,enabledValue})=>{
-    const description=enabled?'Enabled':eligible?'Eligible':'Not eligible';
-    const price=$('bulkPromotion').value==='flash'&&(enabled||eligible)
-      ?' · '+money(enabled?product.flash_price_cents:enabledValue):'';
+  $('promotionItems').innerHTML=rows.map(({product,enabled})=>{
+    const special=$('bulkPromotion').value==='flash'&&enabled?' · Special '+money(product.flash_price_cents):'';
     return '<label class="promotion-item"><input type="checkbox" value="'+esc(product.code)+'"'+
-      (promotionSelection.has(product.code)?' checked':'')+(busy||!eligible&&!enabled?' disabled':'')+'>'+
-      '<strong>'+esc(product.code)+'</strong><small>'+description+price+'</small></label>';
+      (promotionSelection.has(product.code)?' checked':'')+(busy?' disabled':'')+'>'+
+      productPhoto(product.code)+'<span><strong>'+esc(product.code)+'</strong><small>'+money(product.price_cents)+
+      special+'</small></span>'+(enabled?'<small>In offer</small>':'')+'</label>';
   }).join('')||'<p>No matching item codes.</p>';
   const selected=promotionSelection.size;
   $('promotionCount').textContent=selected+' selected';
   for(const id of ['enablePromotion','disablePromotion'])$(id).disabled=frozen()||!selected;
-  for(const id of ['bulkPromotion','promotionSearch','selectEligible','selectEnabled','clearPromotionSelection'])$(id).disabled=busy;
+  for(const id of ['bulkPromotion','promotionSearch','promotionCategory','promotionStatus','specialPrice','selectEligible','selectEnabled','clearPromotionSelection'])$(id).disabled=busy;
 }
 
 $('openPromotions').onclick=()=>{
   if(frozen())return;
   promotionSelection.clear();
   $('promotionSearch').value='';
+  $('specialPrice').value='';
+  populateOptions('promotionCategory',[...new Set(promotionRows(false).map(row=>row.product.category))].sort(),'All categories');
+  $('promotionCategory').value='';$('promotionStatus').value='';
   $('campaignError').textContent='';
   $('bulkPromotion').value=flashCampaign.mode==='buy5'?'buy5':'flash';
   $('campaignBuy').value=flashCampaign.buy_quantity;
@@ -166,10 +170,12 @@ async function saveCampaign(mode){
   }
 }
 $('promotionSearch').oninput=drawPromotionRows;
+$('promotionCategory').onchange=drawPromotionRows;
+$('promotionStatus').onchange=drawPromotionRows;
 $('bulkPromotion').onchange=()=>{promotionSelection.clear();drawPromotionRows()};
-for(const [id,key] of [['selectEligible','eligible'],['selectEnabled','enabled']]){
+for(const [id,key] of [['selectEligible',null],['selectEnabled','enabled']]){
   $(id).onclick=()=>{
-    for(const row of promotionRows().filter(row=>row[key]))promotionSelection.add(row.product.code);
+    for(const row of promotionRows().filter(row=>!key||row[key]))promotionSelection.add(row.product.code);
     drawPromotionRows();
   };
 }
@@ -185,8 +191,16 @@ $('promotionItems').onchange=event=>{
 
 async function applyPromotions(enable) {
   if(frozen()||!access.valid())return;
-  const changes=promotionRows('').filter(row=>promotionSelection.has(row.product.code)&&
-    (enable?row.eligible&&row.product[row.field]!==row.enabledValue:row.enabled));
+  const selected=promotionRows(false).filter(row=>promotionSelection.has(row.product.code));
+  let newValue=true;
+  if(enable&&$('bulkPromotion').value==='flash'){
+    try{newValue=inputCents($('specialPrice').value);}catch{$('promotionCount').textContent='Enter a valid special price.';return;}
+    if(!newValue||selected.some(row=>newValue>=row.product.price_cents)){
+      $('promotionCount').textContent='Enter a positive special price below the regular price of every selected item.';
+      return;
+    }
+  }
+  const changes=selected.filter(row=>enable?row.product[row.field]!==newValue:row.enabled);
   if(!changes.length){$('promotionCount').textContent='No selected items need this change.';return;}
   const label=$('bulkPromotion').selectedOptions[0].textContent;
   const reason=(enable?'Enabled ':'Disabled ')+label+' in bulk';
@@ -202,7 +216,7 @@ async function applyPromotions(enable) {
         const result=await operation.run({
           p_id:crypto.randomUUID(),p_action:'edit',p_code:row.product.code,
           p_expected_version:row.product.version,
-          p_data:{[row.field]:enable?row.enabledValue:row.disabledValue},p_reason:reason,
+          p_data:{[row.field]:enable?newValue:row.disabledValue},p_reason:reason,
         });
         if(result.kind!=='applied'){
           stopped=row.product.code+': '+(result.message||'Change was not confirmed.');
@@ -228,20 +242,13 @@ $('enablePromotion').onclick=()=>applyPromotions(true);
 $('disablePromotion').onclick=()=>applyPromotions(false);
 
 function updateEligibility(){
-  let product;
-  try{product={price_cents:inputCents($('productPrice').value),cost_cents:inputCents($('productCost').value),category:$('productCategory').value}}catch{return}
+  let product,flash;
+  try{product={price_cents:inputCents($('productPrice').value)};flash=inputCents($('productFlash').value)}catch{return}
   $('productPrice').required=!$('productPending').checked;
-  const eligibility=promotionEligibility(product),current=$('productFlash').value;
-  const choices=[['','Disabled']];
-  if(eligibility.flash!=null)choices.push([String(eligibility.flash),money(eligibility.flash)+' · approved flash price']);
-  if(current&&!choices.some(([value])=>value===current))choices.push([current,money(Number(current))+' · current value, review eligibility']);
-  $('productFlash').innerHTML=choices.map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('');$('productFlash').value=current;
-  const flash=current===''?null:Number(current);
-  $('productFlash').setCustomValidity(flash!=null&&(flash!==eligibility.flash||product.cost_cents==null||flash<product.cost_cents)?'Choose an approved flash price with confirmed cost at or below that price, or disable flash sale.':'');
-  $('productBuy5').setCustomValidity($('productBuy5').checked&&
-    !buyFreeEligible(product,flashCampaign.buy_quantity,flashCampaign.free_quantity)
-    ?'Buy X Free Y requires confirmed cost at or below the effective selling price.':'');
-  $('eligibilityInfo').textContent='Mix & Match: '+(eligibility.mix?'eligible':'not eligible')+' · Scarf bundle: '+(eligibility.scarf?'eligible':'not eligible')+' · Gacha: '+(eligibility.gacha?'eligible':'not eligible');
+  $('productFlash').setCustomValidity(flash!=null&&(!flash||product.price_cents==null||flash>=product.price_cents)
+    ?'Enter a positive special price below the regular price.':'');
+  $('productBuy5').setCustomValidity($('productBuy5').checked&&product.price_cents==null
+    ?'Enter a regular price before enabling Buy X Free Y.':'');
 }
 function openProduct(product=null){
   if(frozen())return;editing=product;
@@ -254,8 +261,7 @@ function openProduct(product=null){
   $('initialStockLabel').classList.toggle('hidden',!!product);$('initialStock').disabled=!!product;$('initialActiveLabel').classList.toggle('hidden',!!product);
   $('productSummary').textContent=product?'On hand: '+product.stock+' · Opening stock: '+product.opening_stock+' · Version '+product.version+'. Item code and opening stock are fixed.':'New items start inactive and pending unless you explicitly change these settings. Blank price/cost means unconfirmed, never zero.';
   $('reloadProduct').classList.toggle('hidden',!product);
-  $('productFlash').innerHTML='<option value="">Disabled</option>'+(product?.flash_price_cents!=null?'<option value="'+product.flash_price_cents+'">Current flash price</option>':'');
-  $('productFlash').value=product?.flash_price_cents==null?'':String(product.flash_price_cents);$('productBuy5').checked=!!product?.buy5_enabled;
+  $('productFlash').value=product?.flash_price_cents==null?'':(product.flash_price_cents/100).toFixed(2);$('productBuy5').checked=!!product?.buy5_enabled;
   updateEligibility();renderPending();if(!$('productDialog').open)$('productDialog').showModal();
 }
 $('newProduct').onclick=()=>openProduct();
@@ -292,7 +298,7 @@ $('productForm').onsubmit=async event=>{
   try{
     const data={name:$('productName').value.trim(),category:$('productCategory').value.trim(),collection:$('productCollection').value.trim(),
       price_cents:inputCents($('productPrice').value),cost_cents:inputCents($('productCost').value),pending:$('productPending').checked,note:$('productNote').value,
-      flash_price_cents:$('productFlash').value===''?null:Number($('productFlash').value),buy5_enabled:$('productBuy5').checked};
+      flash_price_cents:inputCents($('productFlash').value),buy5_enabled:$('productBuy5').checked};
     if(!editing){data.stock=Number($('initialStock').value);data.active=$('initialActive').checked;}
     await runChange({p_id:crypto.randomUUID(),p_action:editing?'edit':'create',p_code:editing?.code||$('productCode').value.trim(),p_expected_version:editing?.version??null,p_data:data,p_reason:$('productReason').value.trim()||(editing?'Merchandise edited':'Merchandise created')});
   }catch(error){$('productError').textContent=error.message}

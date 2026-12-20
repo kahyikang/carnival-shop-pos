@@ -135,11 +135,17 @@ try{
   checks.push('existing category/year selection, out-of-stock badge/filter and disabled empty-stock reduction');
 
   await click('#openPromotions');
+  await fill({promotionCategory:'Badges'});
+  await evaluate("document.getElementById('promotionCategory').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelectorAll('#promotionItems .promotion-item').length"),1);
+  assert.match(await evaluate("document.getElementById('promotionItems').textContent"),/DEMO-B01.*RM6.00/s);
+  await fill({promotionCategory:'',specialPrice:'3.50'});
+  await evaluate("document.getElementById('promotionCategory').dispatchEvent(new Event('change'))");
   await click('#selectEligible');
   await click('#enablePromotion');
   await waitFor("!document.getElementById('promotionsDialog').open && !document.getElementById('openPromotions').disabled");
-  assert.equal((await sqlRow('DEMO-B01')).flash_price_cents,500);
-  assert.equal((await sqlRow('DEMO-S01')).flash_price_cents,1600);
+  assert.equal((await sqlRow('DEMO-B01')).flash_price_cents,350);
+  assert.equal((await sqlRow('DEMO-S01')).flash_price_cents,350);
   assert.equal((await sqlRow('TEST-HELD')).flash_price_cents,null);
   assert.equal((await sqlRow('UI-NEW')).flash_price_cents,null);
   await click('#openPromotions');await click('#selectEnabled');await click('#disablePromotion');
@@ -156,7 +162,7 @@ try{
   await click('#promotionsDialog [data-close]');
   checks.push('Admin sets a custom Buy X Free Y offer and ends the campaign');
   assert.equal((await sqlRow('DEMO-T01')).buy5_enabled,true);
-  checks.push('bulk Flash Sale enable and disable apply approved prices and skip held or inactive items');
+  checks.push('filter Flash Sale products and apply a custom price in bulk while held or inactive items stay unavailable');
 
   let bulkRequests=0;
   preview.faults.afterRpc=async({name,args,result,response})=>{
@@ -166,7 +172,7 @@ try{
     }
     return false;
   };
-  await click('#openPromotions');await click('#selectEligible');await click('#enablePromotion');
+  await click('#openPromotions');await fill({specialPrice:'3.50'});await click('#selectEligible');await click('#enablePromotion');
   await waitFor("!document.getElementById('promotionsDialog').open && !document.getElementById('retryAdmin').disabled");
   assert.match(await evaluate("document.getElementById('adminNotice').textContent"),/1 of \d+ changes confirmed/);
   assert.equal(bulkRequests,2);

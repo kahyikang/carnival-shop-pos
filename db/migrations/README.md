@@ -146,3 +146,24 @@ select mode,buy_quantity,free_quantity,version from pos_private.flash_campaign;
 ```
 
 Expect one row with `buy_quantity = 5` and `free_quantity = 1` before any administrator changes. If rollback is needed, pause checkout and obtain approval before removing the `enforce_flash_campaign` trigger, restoring the saved functions, reapplying migration 006, and restoring the previous frontend. Retain the sales columns and data.
+
+## Custom Flash Sale prices and eligible bundles in the same basket
+
+[Migration 008](008_flexible_flash_and_bundles.sql) follows migration 007. Admin can set any positive special price below the regular selling price for active, priced merchandise. Flash prices and Buy X Free Y can apply below cost or to merchandise with unrecorded cost. Pending holds remain enforced by checkout.
+
+Mix & Match and Scarf bundles use only item codes outside the active special offer. An item code enrolled in Buy X Free Y stays outside both bundle pools, even when the basket has too few units of that code for a free unit. Completed sales keep the original promotion and total on retry.
+
+Pause checkout and resolve uncertain requests before release. Save the installed definitions of checkout, merchandise validation, `pos_private.buy_free_eligible(integer,integer)`, `pos_private.enforce_flash_campaign()`, and the product flash-price constraint before applying the approved migration. Run the script as one transaction, publish the matching frontend, then reload cashier devices. To roll back with approval, pause checkout and review any special prices with unknown or higher costs before restoring the saved database rules and the previous frontend. Keep all sales and stock data.
+
+Verify the new check constraint and the checkout function without recording a sale:
+
+```sql
+select exists (
+  select 1 from pg_constraint
+  where conrelid='pos_private.products'::regclass
+    and conname='products_flash_price_below_regular' and convalidated
+) as custom_prices_enabled,
+position('flash_mix_scarf' in pg_get_functiondef(
+  'public.pos_checkout(text,uuid,integer,text,text,text,jsonb,integer)'::regprocedure
+))>0 as mixed_offers_enabled;
+```

@@ -4,5 +4,7 @@
 .admin-photo.photo-missing{display:grid;place-items:center;color:var(--muted);font-size:13px}
 #promotionsDialog{max-width:min(700px,96vw)}
 #promotionItems{max-height:42vh;overflow:auto;margin:12px 0}
-.promotion-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:8px 2px;overflow-wrap:anywhere}
+.promotion-item{display:grid;grid-template-columns:auto 46px minmax(0,1fr) auto;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 2px;overflow-wrap:anywhere}
+.promotion-item .admin-photo{width:46px;height:46px}
+.promotion-item span>small{display:block;margin-top:3px}
 .promotion-item input{width:18px;min-height:18px;margin:0}

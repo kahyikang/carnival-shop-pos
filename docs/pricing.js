@@ -43,18 +43,20 @@ export function buyFreeEligible(product, buy=5, free=1) {
 export function options(lines, campaign = false) {
   const mode=campaign?.mode;
   const buy=campaign?.buy_quantity??5,free=campaign?.free_quantity??1;
-  const mix=lines.filter(l=>l.price_cents===600).reduce((s,l)=>s+l.qty,0);
+  const flashPrice=line=>mode?line.flash_price_cents>0&&line.flash_price_cents<line.price_cents:hasFlashPrice(line);
+  const bundleLines=lines.filter(line=>!(mode==='flash'&&flashPrice(line)||mode==='buy5'&&line.buy5_enabled));
+  const mix=bundleLines.filter(l=>l.price_cents===600).reduce((s,l)=>s+l.qty,0);
   const mixOffer=bundleOffer('mix',mix,600,[[10,1000],[5,300],[3,100]]);
-  const scarf=lines.filter(l=>l.category==='Scarves'&&l.price_cents===2000).reduce((s,l)=>s+l.qty,0);
+  const scarf=bundleLines.filter(l=>l.category==='Scarves'&&l.price_cents===2000).reduce((s,l)=>s+l.qty,0);
   const scarfOffer=bundleOffer('scarf',scarf,2000,[[3,1000],[2,500]]);
-  const flashLines=lines.filter(hasFlashPrice).map(line=>({
+  const flashLines=lines.filter(flashPrice).map(line=>({
     label:'Flash sale · '+line.code,discount:(line.price_cents-line.flash_price_cents)*line.qty,
   }));
   const flash=flashLines.reduce((sum,line)=>sum+line.discount,0);
   const buy5=lines.reduce((sum,line)=>sum+(
-    line.buy5_enabled&&buyFreeEligible(line,buy,free)?Math.floor(line.qty/(buy+free))*free*line.price_cents:0
+    line.buy5_enabled&&(mode||buyFreeEligible(line,buy,free))?Math.floor(line.qty/(buy+free))*free*line.price_cents:0
   ),0);
-  return [
+  const all=[
     {id:'none',label:promotionLabel('none'),discount:0},
     {id:'mix',label:mixOffer.label,discount:mixOffer.discount,breakdown:[mixOffer]},
     {id:'scarf',label:scarfOffer.label,discount:scarfOffer.discount,breakdown:[scarfOffer]},
@@ -63,7 +65,17 @@ export function options(lines, campaign = false) {
       breakdown:[mixOffer,scarfOffer]},
     {id:'flash',label:promotionLabel('flash'),discount:flash,breakdown:flashLines},
     {id:'buy5',label:'Buy '+buy+' Free '+free+' (same code)',discount:buy5},
-  ].filter(option=>option.id==='none'||(option.discount>0&&
-    (mode?(mode==='off'?['mix','scarf','mix_scarf'].includes(option.id):mode===option.id):
-      !(campaign&&['mix','scarf','mix_scarf'].includes(option.id)))));
+  ];
+  const bundles=all.slice(1,4).filter(option=>option.discount>0);
+  if(mode){
+    const special=all.find(option=>option.id===mode&&option.discount>0);
+    const combined=special?bundles.map(bundle=>({
+      id:special.id+'_'+bundle.id,label:special.label+' + '+bundle.label,
+      discount:special.discount+bundle.discount,
+      breakdown:[...(special.breakdown??[special]),...bundle.breakdown],
+    })):[];
+    return [all[0],...bundles,...(special?[special]:[]),...combined];
+  }
+  return all.filter(option=>option.id==='none'||(option.discount>0&&
+    !(campaign&&['mix','scarf','mix_scarf'].includes(option.id))));
 }

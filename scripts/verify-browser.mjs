@@ -283,7 +283,7 @@ try{
   await evaluate("document.getElementById('historyDay').value='2';document.getElementById('historyDay').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
   const salesExport=await download('#salesCsv','carnival-sales.csv');
-  assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Promotion 2','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
+  assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Promotion 2','Promotion 3','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
   assert.equal(salesExport.rows.length,6);
   assert.equal(new Set(salesExport.rows.map(row=>row.Transaction)).size,4);
   const cancelled=salesExport.rows.filter(row=>row.Status==='cancelled');

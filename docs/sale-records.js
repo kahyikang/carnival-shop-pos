@@ -11,6 +11,11 @@ export const saleCode = sale => Number.isInteger(sale.sale_number)&&sale.sale_nu
   : sale.id;
 
 export function appliedPromotions(id,sale){
+  for(const special of ['flash','buy5']){
+    if(id.startsWith(special+'_')){
+      return [...appliedPromotions(special,sale),...appliedPromotions(id.slice(special.length+1),sale)];
+    }
+  }
   if(id==='mix_scarf')return [promotionLabel('mix'),promotionLabel('scarf')];
   if(id==='buy5'&&sale?.promotion_buy_quantity&&sale?.promotion_free_quantity){
     return ['Buy '+sale.promotion_buy_quantity+' Free '+sale.promotion_free_quantity];

@@ -110,7 +110,7 @@ test('automatic pricing compares the combined bundles with separate special offe
   assert.equal(quote.disc,1300);
 });
 
-test('a configured Buy X Free Y campaign uses complete same-code groups and pauses other offers',()=>{
+test('campaign offers and bundles combine across separate item codes',()=>{
   const selection=new PromotionSelection();
   const campaign={mode:'buy5',buy_quantity:3,free_quantity:2};
   const lines=[
@@ -120,9 +120,9 @@ test('a configured Buy X Free Y campaign uses complete same-code groups and paus
     scarf(2),
   ];
   const quote=selection.quote(lines,false,campaign);
-  assert.equal(quote.selected,'buy5');
-  assert.equal(quote.disc,2400);
-  assert.deepEqual(quote.opts.map(option=>option.id),['none','buy5']);
-  assert.deepEqual(selection.quote(lines,false,{...campaign,mode:'flash'}).opts.map(option=>option.id),['none','flash']);
+  assert.equal(quote.selected,'buy5_scarf');
+  assert.equal(quote.disc,4100);
+  assert.ok(!quote.opts.some(option=>option.id==='mix'));
+  assert.equal(selection.quote(lines,false,{...campaign,mode:'flash'}).selected,'flash_mix_scarf');
   assert.equal(selection.quote(lines,false,{...campaign,mode:'off'}).selected,'mix_scarf');
 });
