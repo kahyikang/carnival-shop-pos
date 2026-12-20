@@ -336,6 +336,7 @@ try{
       window.fetch=async(url,options)=>{
         const name=String(url).split('/').pop(),args=JSON.parse(options.body);
         if(name==='pos_stock')return Response.json(products);
+        if(name==='pos_flash_campaign')return Response.json({mode:'off',buy_quantity:5,free_quantity:1,version:1});
         if(name==='pos_sales'){
           if(window.mockSalesOffline)return Response.json({message:'Fictional sales connection failed'},{status:503});
           return Response.json(JSON.parse(sessionStorage.getItem('mockSales')||'[]'));

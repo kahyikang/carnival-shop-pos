@@ -109,3 +109,20 @@ test('automatic pricing compares the combined bundles with separate special offe
   assert.equal(quote.selected,'flash');
   assert.equal(quote.disc,1300);
 });
+
+test('a configured Buy X Free Y campaign uses complete same-code groups and pauses other offers',()=>{
+  const selection=new PromotionSelection();
+  const campaign={mode:'buy5',buy_quantity:3,free_quantity:2};
+  const lines=[
+    {...badge(11),buy5_enabled:true,cost_cents:300,flash_price_cents:500},
+    {...badge(4),code:'OTHER',buy5_enabled:true,cost_cents:300},
+    {...badge(5),code:'COST',buy5_enabled:true,cost_cents:400},
+    scarf(2),
+  ];
+  const quote=selection.quote(lines,false,campaign);
+  assert.equal(quote.selected,'buy5');
+  assert.equal(quote.disc,2400);
+  assert.deepEqual(quote.opts.map(option=>option.id),['none','buy5']);
+  assert.deepEqual(selection.quote(lines,false,{...campaign,mode:'flash'}).opts.map(option=>option.id),['none','flash']);
+  assert.equal(selection.quote(lines,false,{...campaign,mode:'off'}).selected,'mix_scarf');
+});

@@ -36,7 +36,13 @@ export function hasFlashPrice(product) {
     product.cost_cents!=null&&product.flash_price_cents>=product.cost_cents&&product.flash_price_cents<product.price_cents;
 }
 
-export function options(lines, flashActive = false) {
+export function buyFreeEligible(product, buy=5, free=1) {
+  return product.price_cents!=null&&product.cost_cents!=null&&product.price_cents*buy>=product.cost_cents*(buy+free);
+}
+
+export function options(lines, campaign = false) {
+  const mode=campaign?.mode;
+  const buy=campaign?.buy_quantity??5,free=campaign?.free_quantity??1;
   const mix=lines.filter(l=>l.price_cents===600).reduce((s,l)=>s+l.qty,0);
   const mixOffer=bundleOffer('mix',mix,600,[[10,1000],[5,300],[3,100]]);
   const scarf=lines.filter(l=>l.category==='Scarves'&&l.price_cents===2000).reduce((s,l)=>s+l.qty,0);
@@ -45,7 +51,9 @@ export function options(lines, flashActive = false) {
     label:'Flash sale · '+line.code,discount:(line.price_cents-line.flash_price_cents)*line.qty,
   }));
   const flash=flashLines.reduce((sum,line)=>sum+line.discount,0);
-  const buy5=lines.reduce((s,l)=>s+(l.buy5_enabled&&l.cost_cents!=null&&l.price_cents*5>=l.cost_cents*6?Math.floor(l.qty/6)*l.price_cents:0),0);
+  const buy5=lines.reduce((sum,line)=>sum+(
+    line.buy5_enabled&&buyFreeEligible(line,buy,free)?Math.floor(line.qty/(buy+free))*free*line.price_cents:0
+  ),0);
   return [
     {id:'none',label:promotionLabel('none'),discount:0},
     {id:'mix',label:mixOffer.label,discount:mixOffer.discount,breakdown:[mixOffer]},
@@ -54,7 +62,8 @@ export function options(lines, flashActive = false) {
       discount:mixOffer.discount>0&&scarfOffer.discount>0?mixOffer.discount+scarfOffer.discount:0,
       breakdown:[mixOffer,scarfOffer]},
     {id:'flash',label:promotionLabel('flash'),discount:flash,breakdown:flashLines},
-    {id:'buy5',label:promotionLabel('buy5'),discount:buy5},
+    {id:'buy5',label:'Buy '+buy+' Free '+free+' (same code)',discount:buy5},
   ].filter(option=>option.id==='none'||(option.discount>0&&
-    !(flashActive&&['mix','scarf','mix_scarf'].includes(option.id))));
+    (mode?(mode==='off'?['mix','scarf','mix_scarf'].includes(option.id):mode===option.id):
+      !(campaign&&['mix','scarf','mix_scarf'].includes(option.id)))));
 }

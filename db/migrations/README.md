@@ -132,3 +132,17 @@ where tgrelid = 'pos_private.sales'::regclass
 ```
 
 Expect one row with `tgenabled = 'O'`. Completed checkouts keep their original receipts and remain retryable. To revert, pause checkout and remove the `pause_bundles_during_flash` trigger from `pos_private.sales` with separate approval, then restore the matching frontend.
+
+## Configurable Flash Sale
+
+[Migration 007](007_configurable_flash_campaign.sql) requires the Admin schema and follows migration 006. It separates eligible item settings from the active offer. Admins select either **Flash Sale prices** or **Buy X Free Y**, then apply that offer. **End Flash Sale** restores Mix & Match and Scarf bundles. Existing active flash prices start in Flash Sale prices mode. Otherwise the campaign starts off.
+
+Buy X Free Y uses complete groups of the same item code and keeps the effective price at or above confirmed cost. The chosen quantities are stored on each completed Buy X Free Y sale. Historical receipts and retries keep their recorded values.
+
+Pause checkout and resolve uncertain requests before running the migration. Save the installed definitions of `public.pos_checkout(text,uuid,integer,text,text,text,jsonb,integer)` and `pos_private.validate_merchandise(pos_private.products)` with `pg_get_functiondef` before the change. After approval, run the full migration, verify the settings row below, deploy the matching frontend and reload cashier devices.
+
+```sql
+select mode,buy_quantity,free_quantity,version from pos_private.flash_campaign;
+```
+
+Expect one row with `buy_quantity = 5` and `free_quantity = 1` before any administrator changes. If rollback is needed, pause checkout and obtain approval before removing the `enforce_flash_campaign` trigger, restoring the saved functions, reapplying migration 006, and restoring the previous frontend. Retain the sales columns and data.

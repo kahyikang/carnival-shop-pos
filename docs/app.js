@@ -1,7 +1,7 @@
-import {money,promotionLabel,hasFlashPrice} from './pricing.js?v=flash-sale-mode';
-import {appliedPromotions,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=1';
+import {money,promotionLabel,hasFlashPrice} from './pricing.js?v=flash-campaign';
+import {appliedPromotions,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=2';
 import {itemPhoto} from './item-photos.js?v=3';
-import {PromotionSelection} from './promotions.js?v=flash-sale-mode';
+import {PromotionSelection} from './promotions.js?v=flash-campaign';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 import {campDayFor} from './camp-day.js';
 import {confirmAction} from './confirm-dialog.js?v=1';
@@ -23,6 +23,8 @@ const notice=(msg,error=false)=>{$('notice').textContent=msg;$('notice').classNa
 function getDemoState(){return JSON.parse(sessionStorage.getItem('demoState')||'null')||{products:JSON.parse(sessionStorage.getItem('demoStock')||'null')||structuredClone(demo),sales:JSON.parse(sessionStorage.getItem('demoSales')||'[]')};}
 function saveDemoState(state){sessionStorage.setItem('demoState',JSON.stringify(state));}
 const rpc=createRpc(config);
+let flashCampaign=null;
+const currentCampaign=()=>flashCampaign??products.some(hasFlashPrice);
 let durableStorage;
 try{durableStorage=localStorage}catch{durableStorage={getItem(){throw Error('Storage unavailable')},setItem(){throw Error('Storage unavailable')}}}
 const checkoutSession=new CheckoutSession({storage:durableStorage,key:'posPendingSale:'+(online?config.supabaseUrl.replace(/\/$/,''):'demo'),
@@ -44,7 +46,9 @@ function syncCampDay() {
 function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
 function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');$('connection').textContent=online?'Shared database':'DEMO · not live';$('logout').classList.toggle('hidden',!online);}
 async function refreshStock(silent=false){
- try{if(online)products=await rpc('pos_stock',{p_token:token});else products=getDemoState().products;
+ try{if(online)[products,flashCampaign]=await Promise.all([
+  rpc('pos_stock',{p_token:token}),rpc('pos_flash_campaign',{p_token:token}),
+ ]);else products=getDemoState().products;
  const f=$('category').value,y=$('year').value;$('category').innerHTML='<option value="">All categories</option>'+[...new Set(products.map(p=>p.category))].sort().map(v=>'<option>'+esc(v)+'</option>').join('');$('category').value=f;
  $('year').innerHTML='<option value="">All collections</option>'+[...new Set(products.map(p=>p.collection))].sort().map(v=>'<option>'+esc(v)+'</option>').join('');$('year').value=y;
  drawCatalog();drawCart();drawInventory();if(!silent)notice('Stock refreshed.');
@@ -69,7 +73,7 @@ function pricing(){
   const ls=s?.ls||r.p_items.map(item=>({code:item.code,name:item.code,qty:item.qty,price_cents:null}));
   return {...s,ls,count:ls.reduce((n,l)=>n+l.qty,0),sub:s?.sub??null,disc:s?.disc??null,total:r.p_expected_total,selected:r.p_promotion,opts:s?.opts||[{id:r.p_promotion,label:promotionLabel(r.p_promotion),discount:0}]};
  }
- return promotionSelection.quote(lines(),$('gacha').checked,products.some(hasFlashPrice));
+ return promotionSelection.quote(lines(),$('gacha').checked,currentCampaign());
 }
 function drawPromotionBreakdown(quote){
  const selected=quote.opts.find(option=>option.id===quote.selected);
@@ -92,7 +96,11 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
   return '<option value="'+option.id+'">'+esc(option.label)+savings+autoApplied+'</option>';
  }).join('');
  $('promo').value=p.selected;
- $('flashMode').hidden=pending||$('gacha').checked||!products.some(hasFlashPrice);
+ const campaign=currentCampaign();
+ $('flashMode').hidden=pending||$('gacha').checked||!campaign||campaign.mode==='off';
+ $('flashMode').textContent=campaign.mode==='buy5'
+  ? 'Buy '+campaign.buy_quantity+' Free '+campaign.free_quantity+' active. Mix & Match and Scarf bundles are paused.'
+  : 'Flash Sale active. Mix & Match and Scarf bundles are paused.';
  drawPromotionBreakdown(p);
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
  $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
@@ -108,7 +116,7 @@ function changeQty(code,d){if(busy||checkoutSession.pending)return;let p=product
 $('products').addEventListener('click',e=>{const b=e.target.closest('[data-code]');if(b)changeQty(b.dataset.code,1)});
 $('cartLines').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)changeQty(b.dataset.code,b.dataset.action==='plus'?1:-1)});
 for(const id of ['search','category','year'])$(id).addEventListener(id==='search'?'input':'change',drawCatalog);
-$('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelection.select($('promo').value,lines(),$('gacha').checked,products.some(hasFlashPrice));drawCart()};
+$('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelection.select($('promo').value,lines(),$('gacha').checked,currentCampaign());drawCart()};
 function resetBasket(){
  cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCart();drawCatalog();
 }
@@ -215,7 +223,7 @@ async function loadSales(){
   return null;
  }
 }
-function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(saleCode(s)+' '+s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.sale_number?saleCode(s):s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(saleDate(s.created_at))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(appliedPromotions(s.promotion).join(' · '))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
+function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(saleCode(s)+' '+s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.sale_number?saleCode(s):s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(saleDate(s.created_at))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(appliedPromotions(s.promotion,s).join(' · '))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
 $('historyDay').onchange=drawSales;$('historySearch').oninput=drawSales;
 const cancelSaleDialog=$('cancelSaleDialog');
 const cancelSaleForm=$('cancelSaleForm');
@@ -281,7 +289,7 @@ $('salesCsv').onclick=async()=>{
   csv('carnival-sales.csv',[
    ['Transaction','Time','Camp day','Cashier','Payment','Promotion','Promotion 2','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM'],
    ...latest.flatMap(s=>{
-    const [first,second='']=appliedPromotions(s.promotion);
+    const [first,second='']=appliedPromotions(s.promotion,s);
     return s.lines.map((l,i)=>[saleCode(s),saleDate(s.created_at),s.camp_day,s.cashier,s.payment,first,second,s.status,
      i===0?s.subtotal_cents/100:'',i===0?s.discount_cents/100:'',i===0?s.total_cents/100:'',l.code,l.name,l.quantity,l.price_cents/100]);
    }),

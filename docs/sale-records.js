@@ -10,8 +10,11 @@ export const saleCode = sale => Number.isInteger(sale.sale_number)&&sale.sale_nu
   ? 'CS-'+String(sale.camp_day).padStart(2,'0')+'-'+String(sale.sale_number).padStart(3,'0')
   : sale.id;
 
-export function appliedPromotions(id){
+export function appliedPromotions(id,sale){
   if(id==='mix_scarf')return [promotionLabel('mix'),promotionLabel('scarf')];
+  if(id==='buy5'&&sale?.promotion_buy_quantity&&sale?.promotion_free_quantity){
+    return ['Buy '+sale.promotion_buy_quantity+' Free '+sale.promotion_free_quantity];
+  }
   return [promotionLabel(id)];
 }
 

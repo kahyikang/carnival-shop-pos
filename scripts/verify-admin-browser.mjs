@@ -146,12 +146,21 @@ try{
   await waitFor("!document.getElementById('promotionsDialog').open && !document.getElementById('openPromotions').disabled");
   assert.equal((await sqlRow('DEMO-B01')).flash_price_cents,null);
   assert.equal((await sqlRow('DEMO-S01')).flash_price_cents,null);
+  await click('#openPromotions');
+  await fill({bulkPromotion:'buy5',campaignBuy:'3',campaignFree:'2'});
+  await evaluate("document.getElementById('bulkPromotion').dispatchEvent(new Event('change'))");
+  await click('#startCampaign');
+  await waitFor("document.getElementById('campaignStatus').textContent.includes('Buy 3 Free 2')");
+  await click('#endCampaign');
+  await waitFor("document.getElementById('campaignStatus').textContent==='Flash Sale is off'");
+  await click('#promotionsDialog [data-close]');
+  checks.push('Admin sets a custom Buy X Free Y offer and ends the campaign');
   assert.equal((await sqlRow('DEMO-T01')).buy5_enabled,true);
   checks.push('bulk Flash Sale enable and disable apply approved prices and skip held or inactive items');
 
   let bulkRequests=0;
   preview.faults.afterRpc=async({name,args,result,response})=>{
-    if(name==='pos_admin_mutate'&&result.status==='applied'&&args.p_reason==='Enabled Flash Sale in bulk'&&++bulkRequests===2){
+    if(name==='pos_admin_mutate'&&result.status==='applied'&&args.p_data?.flash_price_cents!=null&&++bulkRequests===2){
       response.writeHead(200).end('<html>interrupted batch response</html>');
       return true;
     }

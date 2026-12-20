@@ -209,4 +209,33 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.equal((await db.rpc('pos_checkout',{...historic,p_token:freshShop})).total_cents,600);
     await assert.rejects(db.rpc('pos_checkout',request({p_token:freshShop,p_promotion:'mix_scarf'})),/Unavailable stock/);
   });
+
+  await t.test('configurable Flash Sale requires an admin and permits only the selected offer',async()=>{
+    const migration=await readFile(new URL('../../db/migrations/007_configurable_flash_campaign.sql',import.meta.url),'utf8');
+    await owner.query(migration);await owner.query(migration);
+    const shopToken=(await db.rpc('pos_login',{p_pin:credentials.shopPin})).token;
+    const adminToken=(await db.rpc('pos_admin_login',{p_token:shopToken,p_admin:credentials.adminPin,p_label:'Flash settings test'})).token;
+    const session={p_token:shopToken,p_admin_token:adminToken};
+    const initial=await db.rpc('pos_flash_campaign',{p_token:shopToken});
+    const config={...session,p_mode:'buy5',p_buy:2,p_free:1,p_version:initial.version};
+    await assert.rejects(db.rpc('pos_admin_flash_campaign',{...config,p_admin_token:'invalid'}),/Administrator access expired/);
+    await assert.rejects(db.rpc('pos_admin_flash_campaign',{...config,p_free:0}),/Invalid Flash Sale settings/);
+    const active=await db.rpc('pos_admin_flash_campaign',config);
+    assert.equal(active.buy_quantity,2);
+    assert.deepEqual(await db.rpc('pos_admin_flash_campaign',config),active);
+    await assert.rejects(db.rpc('pos_admin_flash_campaign',{...config,p_mode:'flash'}),/settings changed/);
+    await owner.query(`insert into pos_private.products(code,name,category,collection,opening_stock,stock,price_cents,cost_cents,buy5_enabled,flash_price_cents)
+      values ('PROMO-TEST','Fictional badge','Badges','Local',20,20,600,300,true,500),
+             ('COST-TEST','Fictional badge','Badges','Local',20,20,600,450,true,500)`);
+    const order=request({p_token:shopToken,p_promotion:'buy5',p_items:[{code:'PROMO-TEST',qty:7},{code:'COST-TEST',qty:3}],p_expected_total:4800});
+    assert.equal((await db.rpc('pos_checkout',order)).total_cents,4800);
+    const receipt=(await db.rpc('pos_sales',{p_token:shopToken})).find(sale=>sale.id===order.p_id);
+    assert.deepEqual([receipt.promotion_buy_quantity,receipt.promotion_free_quantity],[2,1]);
+    const flash=request({p_token:shopToken,p_promotion:'flash',p_items:[{code:'PROMO-TEST',qty:1}],p_expected_total:500});
+    await assert.rejects(db.rpc('pos_checkout',flash),/Promotion not applicable/);
+    await db.rpc('pos_admin_flash_campaign',{...config,p_mode:'flash',p_version:active.version});
+    assert.equal((await db.rpc('pos_checkout',flash)).total_cents,500);
+    await assert.rejects(db.rpc('pos_checkout',{...order,p_id:crypto.randomUUID()}),/Promotion not applicable/);
+    assert.equal((await db.rpc('pos_checkout',order)).total_cents,4800);
+  });
 });

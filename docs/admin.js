@@ -1,5 +1,5 @@
 import {itemPhoto} from './item-photos.js?v=3';
-import {money} from './pricing.js';
+import {money,buyFreeEligible} from './pricing.js?v=flash-campaign';
 import {createRpc} from './checkout.js';
 import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,promotionEligibility,malaysiaTime} from './admin-core.js';
 import {confirmAction} from './confirm-dialog.js?v=1';
@@ -8,6 +8,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
 const config=forceDemo?{}:window.POS_CONFIG||{},online=!!(config.supabaseUrl&&config.publishableKey),rpc=createRpc(config);
 let shopToken=sessionStorage.getItem('posToken')||'',products=[],busy=false,editing=null,stockTarget=null,stockAction='',historyCode=null,historyOffset=0,historyBusy=false;
+let flashCampaign={mode:'off',buy_quantity:5,free_quantity:1,version:0};
 function productPhoto(code) {
   const url = itemPhoto(code);
   return url ? '<img class="admin-photo" src="'+esc(url)+'" alt="" loading="lazy">'
@@ -58,10 +59,13 @@ function drawProducts(){
 }
 async function loadProducts(){
   if(!access.valid())return;
-  const result=await rpc('pos_admin_products',access.auth());
+  const [result,campaign]=await Promise.all([
+    rpc('pos_admin_products',access.auth()),rpc('pos_flash_campaign',{p_token:shopToken}),
+  ]);
   if(!Array.isArray(result.products))throw Error('Merchandise response could not be read.');
   if(!access.valid())return;
   products=result.products;
+  flashCampaign=campaign;
   if(result.expires_at){access.serverExpiry=Date.parse(result.expires_at);access.schedule();}
   populateOptions('filterCategory',result.categories,'All categories');populateOptions('filterCollection',result.collections,'All collections');
   $('categoryChoices').innerHTML=result.categories.map(value=>'<option value="'+esc(value)+'"></option>').join('');
@@ -89,7 +93,8 @@ function promotionRows(search=$('promotionSearch').value.trim().toUpperCase()) {
   return products.filter(product=>product.code.toUpperCase().includes(search)).map(product=>{
     const rules=promotionEligibility(product);
     const eligible=product.active!==false&&!product.pending&&product.price_cents!=null&&
-      (flash?rules.flash!=null&&product.cost_cents!=null&&product.cost_cents<=rules.flash:rules.buy5);
+      (flash?rules.flash!=null&&product.cost_cents!=null&&product.cost_cents<=rules.flash:
+        buyFreeEligible(product,flashCampaign.buy_quantity,flashCampaign.free_quantity));
     return {
       product, eligible,
       enabled:flash?product.flash_price_cents!=null:product.buy5_enabled,
@@ -101,6 +106,13 @@ function promotionRows(search=$('promotionSearch').value.trim().toUpperCase()) {
 }
 
 function drawPromotionRows() {
+  $('buyFreeFields').classList.toggle('hidden',$('bulkPromotion').value!=='buy5');
+  $('campaignStatus').textContent=flashCampaign.mode==='off'?'Flash Sale is off':
+    flashCampaign.mode==='flash'?'Active offer: Flash Sale prices':
+      'Active offer: Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity;
+  $('startCampaign').disabled=frozen();
+  $('endCampaign').disabled=frozen()||flashCampaign.mode==='off';
+  $('campaignBuy').disabled=frozen();$('campaignFree').disabled=frozen();
   const rows=promotionRows();
   $('promotionItems').innerHTML=rows.map(({product,eligible,enabled,enabledValue})=>{
     const description=enabled?'Enabled':eligible?'Eligible':'Not eligible';
@@ -120,9 +132,39 @@ $('openPromotions').onclick=()=>{
   if(frozen())return;
   promotionSelection.clear();
   $('promotionSearch').value='';
+  $('campaignError').textContent='';
+  $('bulkPromotion').value=flashCampaign.mode==='buy5'?'buy5':'flash';
+  $('campaignBuy').value=flashCampaign.buy_quantity;
+  $('campaignFree').value=flashCampaign.free_quantity;
   drawPromotionRows();
   $('promotionsDialog').showModal();
 };
+$('startCampaign').onclick=()=>saveCampaign($('bulkPromotion').value);
+$('endCampaign').onclick=()=>saveCampaign('off');
+async function saveCampaign(mode){
+  if(frozen()||!access.valid())return;
+  let buy=flashCampaign.buy_quantity,free=flashCampaign.free_quantity;
+  if(mode==='buy5'){
+    if(!$('campaignBuy').reportValidity()||!$('campaignFree').reportValidity())return;
+    buy=$('campaignBuy').valueAsNumber;free=$('campaignFree').valueAsNumber;
+    if(buy+free>2000){$('campaignError').textContent='Buy and free quantities must total 2,000 or fewer.';return;}
+  }
+  $('campaignError').textContent='';
+  busy=true;drawPromotionRows();
+  try{
+    flashCampaign=await rpc('pos_admin_flash_campaign',{
+      ...access.auth(),p_mode:mode,p_buy:buy,p_free:free,p_version:flashCampaign.version,
+    });
+  }catch(error){
+    if(access.valid()){
+      try{flashCampaign=await rpc('pos_flash_campaign',{p_token:shopToken});}catch{}
+    }
+    $('campaignError').textContent=error.message;
+  }finally{
+    busy=false;
+    drawPromotionRows();
+  }
+}
 $('promotionSearch').oninput=drawPromotionRows;
 $('bulkPromotion').onchange=()=>{promotionSelection.clear();drawPromotionRows()};
 for(const [id,key] of [['selectEligible','eligible'],['selectEnabled','enabled']]){
@@ -196,7 +238,9 @@ function updateEligibility(){
   $('productFlash').innerHTML=choices.map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('');$('productFlash').value=current;
   const flash=current===''?null:Number(current);
   $('productFlash').setCustomValidity(flash!=null&&(flash!==eligibility.flash||product.cost_cents==null||flash<product.cost_cents)?'Choose an approved flash price with confirmed cost at or below that price, or disable flash sale.':'');
-  $('productBuy5').setCustomValidity($('productBuy5').checked&&!eligibility.buy5?'Buy 5 Free 1 requires confirmed cost at or below the effective selling price.':'');
+  $('productBuy5').setCustomValidity($('productBuy5').checked&&
+    !buyFreeEligible(product,flashCampaign.buy_quantity,flashCampaign.free_quantity)
+    ?'Buy X Free Y requires confirmed cost at or below the effective selling price.':'');
   $('eligibilityInfo').textContent='Mix & Match: '+(eligibility.mix?'eligible':'not eligible')+' · Scarf bundle: '+(eligibility.scarf?'eligible':'not eligible')+' · Gacha: '+(eligibility.gacha?'eligible':'not eligible');
 }
 function openProduct(product=null){
