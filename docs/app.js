@@ -1,4 +1,5 @@
 import {money} from './pricing.js';
+import {itemPhoto} from './item-photos.js';
 import {PromotionSelection} from './promotions.js';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,10 +37,16 @@ async function refreshStock(silent=false){
 }
 function lines(){return [...cart].map(([code,qty])=>({...products.find(p=>p.code===code),qty})).filter(p=>p.code);}
 function eligiblePrize(p){return(p.price_cents===600&&['Badges','Tattoo stickers','Wristbands','Bags'].includes(p.category))||['Sets','Scarves'].includes(p.category)}
+function photoMarkup(code, thumbnail=false){
+ const url=itemPhoto(code);
+ const className=thumbnail?'order-photo':'catalog-photo';
+ if(!url)return '<span class="'+className+' photo-missing" aria-hidden="true">'+(thumbnail?'—':'No photo')+'</span>';
+ return '<img class="'+className+'" src="'+esc(url)+'" alt="" loading="'+(thumbnail?'eager':'lazy')+'" decoding="async">';
+}
 function drawCatalog(){
  const q=$('search').value.toLowerCase(),cat=$('category').value,year=$('year').value,g=$('gacha').checked;
  const list=products.filter(p=>p.active!==false&&!p.pending&&p.stock>0&&p.price_cents!=null&&(!cat||p.category===cat)&&(!year||p.collection===year)&&(!g||eligiblePrize(p))&&(p.code+' '+p.name).toLowerCase().includes(q));
- $('products').innerHTML=list.map(p=>'<button class="product" data-code="'+esc(p.code)+'" '+((cart.get(p.code)||0)>=p.stock?'disabled':'')+'><span class="prod-code">'+esc(p.code)+'</span><span class="prod-title">'+esc(p.name)+'</span><span class="prod-bottom"><span>'+p.stock+' available</span><b>'+money(p.price_cents)+'</b></span></button>').join('')||'<div class="empty">No available merchandise matches.</div>';
+ $('products').innerHTML=list.map(p=>'<button class="product" data-code="'+esc(p.code)+'" '+((cart.get(p.code)||0)>=p.stock?'disabled':'')+'>'+photoMarkup(p.code)+'<strong class="item-code">'+esc(p.code)+'</strong><span class="prod-bottom"><span>'+p.stock+' available</span><b>'+money(p.price_cents)+'</b></span></button>').join('')||'<div class="empty">No available merchandise matches.</div>';
 }
 function pricing(){
  const saved=checkoutSession.pending;
@@ -50,7 +57,7 @@ function pricing(){
  return promotionSelection.quote(lines(),$('gacha').checked);
 }
 function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=busy||pending;$('cartCount').textContent=p.count;
- $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div><b>'+esc(l.name)+'</b><small>'+esc(l.code)+(l.price_cents==null?'':' · '+money(l.price_cents))+'</small>'+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
+ $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div class="order-item">'+photoMarkup(l.code,true)+'<div><b>'+esc(l.code)+'</b>'+(l.price_cents==null?'':'<small>'+money(l.price_cents)+'</small>')+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
  const automaticOption=!pending&&!$('gacha').checked;
  $('promo').innerHTML=(automaticOption?'<option value="auto">Automatic (best savings)</option>':'')+p.opts.map(o=>'<option value="'+o.id+'">'+esc(o.label)+(o.discount>0?' · Save '+money(o.discount):'')+'</option>').join('');$('promo').value=automaticOption&&p.automatic?'auto':p.selected;
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);

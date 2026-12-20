@@ -224,7 +224,7 @@ try{
     if(new URLSearchParams(location.search).has('mock')){
       Object.defineProperty(window,'POS_CONFIG',{get:()=>({supabaseUrl:location.origin,publishableKey:'fictional-only'}),set:()=>{}});
       sessionStorage.setItem('posToken','fictional-session');
-      const products=[{code:'TEST-BROWSER',name:'Fictional browser badge',category:'Badges',collection:'Test',price_cents:600,cost_cents:400,stock:5,opening_stock:5}];
+      const products=[{code:'2018-B01a',name:'Fictional browser badge',category:'Badges',collection:'Test',price_cents:600,cost_cents:400,stock:5,opening_stock:5}];
       window.fetch=async(url,options)=>{
         const name=String(url).split('/').pop(),args=JSON.parse(options.body);
         if(name==='pos_stock')return Response.json(products);
@@ -232,7 +232,7 @@ try{
         if(name==='pos_checkout'){
           const sales=JSON.parse(sessionStorage.getItem('mockSales')||'[]');
           let sale=sales.find(s=>s.id===args.p_id);
-          if(!sale){sale={id:args.p_id,total_cents:args.p_expected_total,status:'completed',camp_day:args.p_day,cashier:args.p_cashier,payment:args.p_payment,promotion:args.p_promotion,subtotal_cents:600,discount_cents:0,created_at:new Date().toISOString(),lines:[{code:'TEST-BROWSER',name:'Fictional browser badge',quantity:1,price_cents:600}]};sales.push(sale);sessionStorage.setItem('mockSales',JSON.stringify(sales));}
+          if(!sale){sale={id:args.p_id,total_cents:args.p_expected_total,status:'completed',camp_day:args.p_day,cashier:args.p_cashier,payment:args.p_payment,promotion:args.p_promotion,subtotal_cents:600,discount_cents:0,created_at:new Date().toISOString(),lines:[{code:'2018-B01a',name:'Fictional browser badge',quantity:1,price_cents:600}]};sales.push(sale);sessionStorage.setItem('mockSales',JSON.stringify(sales));}
           sessionStorage.setItem('mockRequests',JSON.stringify([...JSON.parse(sessionStorage.getItem('mockRequests')||'[]'),args.p_id]));
           if(!sessionStorage.getItem('mockLost')){sessionStorage.setItem('mockLost','yes');return new Response('<html>unreadable</html>');}
           return Response.json({id:sale.id,total_cents:sale.total_cents,status:sale.status});
@@ -249,6 +249,8 @@ try{
   const id=await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))[0]");
   assert.equal(await evaluate("document.getElementById('clear').disabled"),true);
   assert.ok((await evaluate("document.getElementById('checkoutStatus').textContent")).includes(id));
+  await waitFor("document.querySelector('.product img')?.naturalWidth > 0 && document.querySelector('#cartLines img')?.naturalWidth > 0");
+  assert.equal(await evaluate("document.querySelector('.order-item b').textContent"),'2018-B01a');
   await snapshot('390-uncertain-checkout');
   await send('Page.reload',{},sessionId);
   await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");

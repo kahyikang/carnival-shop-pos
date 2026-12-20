@@ -4,7 +4,7 @@ import {extname, isAbsolute, relative, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const docs = fileURLToPath(new URL('../docs/', import.meta.url));
-const types = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8'};
+const types = {'.jpg':'image/jpeg','.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8'};
 const outside = path => path === '..' || path.startsWith('../') || path.startsWith('..\\') || isAbsolute(path);
 
 export function createPreviewServer({demo = false} = {}) {
