@@ -53,6 +53,15 @@ test('real administrator activity renews access and explicit lock revokes the se
   await access.unlock('test','Counter');now=31000;await access.activity();assert.equal(access.serverExpiry,931000);
   await access.lock();assert.equal(access.valid(),false);assert.deepEqual(calls,['pos_admin_login','pos_admin_keepalive','pos_admin_logout']);
 });
+test('blank reasons and invalid codes or versions cannot create an unresolved administrator request',async()=>{
+  for(const changes of [{p_reason:''},{p_reason:'   '},{p_code:''},{p_code:' PADDED '},{p_expected_version:null},{p_expected_version:0}]){
+    const storage=new Storage();let calls=0;
+    const operation=session({storage,send:async()=>{calls++}});
+    await assert.rejects(operation.run({...request(),...changes}),/Invalid administrator request/);
+    assert.equal(calls,0);assert.equal(operation.pending,null);assert.equal(storage.getItem('admin-test'),null);
+  }
+});
+
 test('repeated save clicks send one administrator request',async()=>{
   let finish,calls=0;
   const operation=session({send:r=>{calls++;return new Promise(resolve=>{finish=()=>resolve(applied(r))})}});

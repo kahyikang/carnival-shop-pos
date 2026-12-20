@@ -6,10 +6,12 @@ A responsive, dependency-free browser point-of-sale app for the four-day camp. I
 - Website: https://kahyikang.github.io/carnival-shop-pos/ (there is no `/docs/` suffix in the public URL).
 - GitHub Pages publishes branch **`carnival-shop-pos`**, folder **`/docs`**. The repository default branch is `main`; changing `main` alone does not deploy this site.
 - This development phase starts from deployed commit `ab7cdb4` on local branch `dev/promotion-checkout-reliability`. Publishing requires separate owner approval.
+- The owner approved GitHub Pages publication of this reviewed frontend on 20 December 2026. The Admin database migration remains unapplied by this development work and needs separate approval before its merchandise controls can operate.
 
 ## Before going live
 - No individual cashier accounts. Every device enters the same strong shop passphrase; cashier/counter is a label entered separately.
 - A separate shared admin passphrase protects stock changes and cancellations.
+- The dedicated Admin page manages merchandise, activation, stock and promotion eligibility after the separately approved Admin migration. Existing item codes and opening stock stay fixed; all mutations are validated by database RPCs.
 - One promotion dropdown: Automatic (best savings), eligible promotions, and No promotion. The selected discount applies immediately with no separate approval step. Manual selection remains selected while eligible; basket changes recalculate the discount automatically.
 - Payment is recorded, **not collected or verified by the app**. Cash, DuitNow QR, Bank Transfer.
 - Gacha mode records prizes already awarded; it does not generate prizes. The agreed distribution is 68.5% badge, 10% tattoo, 10% wristband, 10% bag, 1% scarf, 0.5% set. No gacha stacking.
@@ -28,6 +30,19 @@ Then open http://127.0.0.1:8000. The demo server replaces the served configurati
 
 On Windows PowerShell, if scripts are disabled, use `npm.cmd test` and `npm.cmd run start:demo`. No execution-policy changes are needed. `npm start` serves the unchanged configuration in `docs/config.js`; that may connect to the live database and must not be used for test sales. `?demo=1` also explicitly selects fictional demo data.
 
+For a database-backed Admin and cashier preview with fictional inventory:
+
+```sh
+npm ci
+npm run start:local
+```
+
+Open http://127.0.0.1:8002/admin.html and use the **generated fictional** shop/admin PINs printed in that terminal. The cashier is at http://127.0.0.1:8002/. This preview runs the original SQL plus the Admin migration in its own temporary local PostgreSQL database; it never reads the live configuration or environment connection strings. Ctrl+C stops the server and removes its fictional database. Use `npm run start:local -- --port=8003` if needed. Browser-only `start:demo` does not support administrator mutations.
+
+Admin supports search and category/collection/status filters; existing or newly typed category/year values; create/edit; separate Add Stock and Reduce Stock; and activation without deletion. Active, inactive, pending, unpriced and out-of-stock badges are independent. Clearing a pending hold requires an explicit editor change and reason. Blank price/cost stays unknown rather than becoming zero. The editor shows approved flash prices and Buy 5 Free 1 eligibility without changing their rules.
+
+Every change requires a reason and uses a saved request ID. Stock actions use positive units and the displayed product version; a sale or another edit makes stale forms fail instead of overwriting stock. Keep uncertain requests until Retry or Check outcome confirms the result. Admin tokens are kept in page memory, expire after 15 minutes without activity, and can be revoked with Lock Admin. History includes recorded before/after values, stock delta, reason, label and UTC+8 timestamps; older movements lack some audit fields.
+
 For all development checks after a fresh clone:
 
 ```sh
@@ -39,12 +54,14 @@ The frontend and preview server need no runtime dependencies. All development te
 
 `test:browser` uses an installed Chrome/Chromium in a temporary profile and blocks external browser requests. Set `POS_CHROME_PATH` if Chrome is installed elsewhere. It checks all four tabs at 1440, 768, 390 and 320 pixels, immediate promotion selection, cancellation, pending-checkout recovery, completed/cancelled reports, all four camp days, stock counts and downloaded stock/sales CSV files. CSV checks cover totals, all payment methods, quoted and multiline Unicode fields, blank unconfirmed prices, and cancelled records. Screenshots, downloaded fictional CSVs and its report are written to ignored `artifacts/browser/`.
 
+The Admin browser suite also runs real local PostgreSQL RPCs through the isolated HTTP preview. It checks verification, merchandise and stock workflows, stale edits during cashier sales, lost success/rejection responses, same-ID recovery, deactivation, audit history, lock/expiry and all four screen widths. Its ignored screenshots and report are under `artifacts/admin-browser/`.
+
 To test the cashier flow manually, add five sample badges: Automatic (best savings) selects Mix & Match with RM3 savings and RM27 payable. Choose No promotion and change quantities: no promotion stays selected. Choose Mix & Match to apply it immediately, or choose Automatic to follow the greatest eligible saving again. Quantity changes update the total without an approval button. Only fictional demo sales should be submitted during local testing.
 
 An uncertain checkout locks its basket and payment fields. **Retry same transaction** resubmits its saved ID and payload. **Check sales history** can confirm a completed or cancelled sale without submitting it again. A missing history entry does not prove failure and never clears the pending request. A known first-attempt SQL rejection, such as insufficient stock, confirms that no sale was recorded and unlocks the basket. After an earlier uncertain attempt, failed retries remain pending for reconciliation. Browser storage failures block new requests; restore browser storage and reload before retrying.
 
 ## 2. Existing Supabase setup
-The existing live project already has its schema and stock. **Do not rerun the initial schema or stock import against it.** No live database update is required for this development phase. The pending-item migration remains deferred.
+The existing live project already has its schema and stock. **Do not rerun the initial schema or stock import against it.** The Admin migration is prepared for review and has only been executed in temporary local databases. Live execution requires separate owner approval. See [the migration guide](db/migrations/README.md) for backup, preflight, application, verification and recovery steps. The separate pending-item migration remains deferred; existing holds are retained.
 
 Use isolated local PostgreSQL and fictional demo inventory for all development tests. Do not create a separate hosted Supabase project or run test transactions against the existing inventory database. Hosted RPC transport and physical-device network behaviour are outside local test coverage and remain deferred; they are not prerequisites for local development approval.
 
@@ -99,7 +116,7 @@ Use fictional inventory in isolated local PostgreSQL. `npm test` checks pricing,
 - Stale 'stock to confirm' notes for products already assigned updated codes are not imported a second time. Extra 2016 two loose badges remain unresolved.
 - Buy 5 Free 1 is conservatively calculated for six of the same product code (five paid + one free), only when admin enables that product and recorded cost does not exceed its effective selling price. Confirm if 'same type' means category instead.
 - All RM6 merchandise can participate in Mix & Match; scarf bundle applies only to scarves, not T-shirts. Bulk is strictly above RM250. Flash prices follow the original plan; no below-cost flash sale.
-- Price and stock adjustments, including unblocking pending items, need a reason and admin passphrase. For adding entirely new products, use a controlled SQL insert after verifying the code and quantity.
+- Price and stock adjustments, including unblocking pending items, need a reason and admin passphrase. After the approved migration and frontend deployment, add new products through Admin with a verified unique code and initial quantity.
 
 ## Project structure
 - docs/: static responsive frontend; GitHub Pages publishing folder
@@ -108,10 +125,14 @@ Use fictional inventory in isolated local PostgreSQL. `npm test` checks pricing,
 - private/seed_stock.sql and stock.json: private import for Supabase, excluded from Git
 - docs/promotions.js: automatic recommendations and immediate manual selection; uses unchanged pricing.js rules
 - docs/checkout.js: RPC handling, durable pending requests, same-ID retries and history reconciliation
+- docs/admin.html, admin.js, admin-core.js and admin.css: dedicated server-validated merchandise management, access expiry and adjustment recovery
+- db/migrations/: reviewed Admin SQL, read-only preflight/verification, recovery and application instructions
 - tests/: pricing, promotion selection, checkout recovery and preview tests
 - tests/database/: existing SQL tested against fictional inventory in an isolated local PostgreSQL database
 - scripts/serve.mjs: local preview server and isolated demo mode (only serves docs/, no Python dependency)
 - scripts/verify-browser.mjs: isolated browser regression and responsive layout checks
+- scripts/local-database.mjs and local-preview.mjs: temporary PostgreSQL with fictional inventory and a loopback RPC preview
+- scripts/verify-admin-browser.mjs and browser-session.mjs: real local Admin browser workflows and responsive checks
 
 ## Operational caveats
 The database serializes sales and stock mutations inside transaction-scoped locks, checks stock server-side, and snapshots line prices. Client-side totals are not authoritative; the database recalculates. Synchronization uses an eight-second stock poll plus immediate refresh after checkout. No offline transactions. SQL concurrency is tested locally with separate connections; hosted transport/network behaviour remains deferred. Do not expose privileged keys. Maintain backups/export each day.

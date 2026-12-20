@@ -67,7 +67,10 @@ export class AdminAccess {
 }
 
 const validRequest=request=>request&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(request.p_id)&&
-  ['create','edit','add_stock','reduce_stock','set_active'].includes(request.p_action)&&typeof request.p_code==='string'&&typeof request.p_reason==='string'&&request.p_data&&typeof request.p_data==='object'&&!Array.isArray(request.p_data);
+  ['create','edit','add_stock','reduce_stock','set_active'].includes(request.p_action)&&typeof request.p_code==='string'&&request.p_code===request.p_code.trim()&&request.p_code.length>=1&&request.p_code.length<=120&&
+  typeof request.p_reason==='string'&&request.p_reason.trim().length>=1&&request.p_reason.trim().length<=200&&
+  (request.p_action==='create'?request.p_expected_version===null:Number.isSafeInteger(request.p_expected_version)&&request.p_expected_version>0)&&
+  request.p_data&&typeof request.p_data==='object'&&!Array.isArray(request.p_data);
 export class AdminOperation {
   pending=null;busy=false;storageError='';
   constructor({storage,key,send,check}){
