@@ -76,11 +76,13 @@ try {
   for(const width of [1440,768,390,320]){
     await viewport(width);await noOverflow('Gacha '+width);await snapshot('idle-'+width);
   }
+  const smallPoolHeight=await evaluate("document.getElementById('glass').offsetHeight");
   await evaluate("document.getElementById('fullscreen').click()",true);
   await waitFor("document.fullscreenElement?.id==='arcade'");
   await evaluate("document.exitFullscreen()");
   await navigate('/gacha.html?mock=1');
   await waitFor("document.getElementById('start')?.disabled===false");
+  assert.equal(await evaluate("document.getElementById('glass').offsetHeight"),smallPoolHeight);
   assert.deepEqual(await evaluate(`(() => {
     const balls=[...document.querySelectorAll('#capsules .capsule')];
     return balls.map(ball=>ball.dataset.code).sort();
@@ -92,7 +94,15 @@ try {
       return b.top>=glass.top&&b.bottom<=glass.bottom&&b.left>=glass.left&&b.right<=glass.right;
     });
   })()`),true);
+  assert.equal(await evaluate(`(() => {
+    const balls=[...document.querySelectorAll('#capsules .capsule')].map(ball=>ball.getBoundingClientRect());
+    return balls.some((ball,index)=>balls.slice(index+1).some(other=>
+      Math.hypot((ball.left+ball.right-other.left-other.right)/2,(ball.top+ball.bottom-other.top-other.bottom)/2)<
+      (ball.width+other.width)/2
+    ));
+  })()`),true,'A large pool should form an overlapping pile');
   await noOverflow('All eligible prizes at 320px');
+  await snapshot('pile-320');
   await evaluate(`window.capsuleSteps = {};
     window.startedAt=performance.now();
     new MutationObserver(() => {

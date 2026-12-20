@@ -92,6 +92,18 @@ function capsule(item, showPhoto) {
   return element;
 }
 
+function scatterPosition(code, index) {
+  let seed = 0;
+  for (const character of code) seed = (seed * 31 + character.codePointAt(0)) >>> 0;
+  // Spread the centres across the glass, then vary them by item code for a stable pile.
+  const offsetX = (seed & 255) / 255;
+  const offsetY = ((seed >>> 8) & 255) / 255;
+  const x = 8 + 84 * ((index * 0.618 + offsetX * 0.24) % 1);
+  const y = 47 + 45 * Math.sqrt((index * 0.414 + offsetY * 0.25) % 1);
+  const size = 0.82 + ((seed >>> 16) & 255) / 850;
+  return {x,y,size};
+}
+
 function renderCapsules(pool) {
   const categories = [...pool.values()].filter(items=>items.length>0);
   const items = [];
@@ -102,10 +114,14 @@ function renderCapsules(pool) {
     }
   }
   const usedPhotos = new Set();
-  $('capsules').replaceChildren(...items.map((item,index) => {
+  const scattered = items.map((item,index)=>({item,index,...scatterPosition(item.code,index)}));
+  scattered.sort((first,second)=>first.y-second.y);
+  $('capsules').replaceChildren(...scattered.map(({item,index,x,y,size}) => {
     const photo = prizePhoto(item);
     const element = capsule(item, !photo || !usedPhotos.has(photo));
     if (photo) usedPhotos.add(photo);
+    Object.assign(element.style,{left:x+'%',top:y+'%'});
+    element.style.setProperty('--size-factor',size);
     element.style.setProperty('--delay', -index/4+'s');
     return element;
   }));
@@ -191,15 +207,12 @@ async function catchCapsule(selected) {
   tones([330,523]);
   if (!reducedMotion.matches) {
     await target.animate([
-      {transform:'scale(1)'},
-      {transform:'scale(1.13)'},
-      {transform:'scale(1)'},
+      {transform:'translate(-50%,-50%) scale(1)'},
+      {transform:'translate(-50%,-50%) scale(1.13)'},
+      {transform:'translate(-50%,-50%) scale(1)'},
     ],{duration:catchTiming.grip}).finished;
   }
   target.classList.remove('target');
-  const vacancy = document.createElement('span');
-  vacancy.className = 'capsule-vacancy';
-  target.before(vacancy);
   if (target.querySelector('.capsule-code')) target.replaceChildren(artwork(selected));
   target.style.setProperty('--capture-width',width+'px');
   $('carried').append(target);
