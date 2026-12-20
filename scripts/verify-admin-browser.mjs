@@ -166,6 +166,16 @@ try{
   assert.match(await evaluate("document.getElementById('productBuyFreeLabel').textContent"),/Buy 3 Free 2/);
   assert.equal(await evaluate("document.getElementById('productFlash').disabled"),true);
   await fill({productFlashEnabled:true,productFlash:'3.75',productBuy5:true});
+  await evaluate("document.getElementById('productCampaignBuy').closest('details').open=true");
+  await fill({productCampaignBuy:'4',productCampaignFree:'2'});
+  await click('#saveProductCampaign');
+  await waitFor("document.getElementById('productCampaignStatus').textContent==='Campaign quantities saved.'");
+  assert.equal(await evaluate("document.getElementById('productDialog').open && document.getElementById('productFlash').value==='3.75'"),true);
+  assert.match(await evaluate("document.getElementById('productBuyFreeLabel').textContent"),/Buy 4 Free 2/);
+  const changedCampaign=await preview.database.rpc('pos_flash_campaign',{p_token:cashierToken});
+  assert.deepEqual([changedCampaign.mode,changedCampaign.buy_quantity,changedCampaign.free_quantity],['off',4,2]);
+  assert.equal((await sqlRow('UI-NEW')).flash_price_cents,null);
+  checks.push('campaign quantities can be changed from the item editor without submitting item edits or starting Flash Sale');
   await submit('productForm');
   await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
   assert.equal((await sqlRow('UI-NEW')).flash_price_cents,375);

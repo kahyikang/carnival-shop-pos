@@ -23,10 +23,20 @@
     <label class="switch"><input id="productFlashEnabled" type="checkbox"> Enable special price</label>
     <label id="productFlashField" class="hidden">Special price (RM)<input id="productFlash" type="number" min="0.01" step="0.01"></label>
     <label class="switch"><input id="productBuy5" type="checkbox"> <span>Include in <span id="productBuyFreeLabel">Buy X Free Y</span></span></label>
-    <small class="muted">Buy and free quantities are set in Promotions. Only the active offer applies at checkout.</small>
+    <details>
+      <summary>Buy X Free Y quantities</summary>
+      <div class="admin-form-grid">
+        <label>Buy quantity<input id="productCampaignBuy" form="productCampaignForm" type="number" min="1" max="1999" step="1" required></label>
+        <label>Free quantity<input id="productCampaignFree" form="productCampaignForm" type="number" min="1" max="1999" step="1" required></label>
+      </div>
+      <small class="muted">These quantities apply to every item in the campaign.</small>
+      <div class="actions"><button id="saveProductCampaign" type="submit" form="productCampaignForm" class="secondary">Save campaign quantities</button></div>
+      <p id="productCampaignStatus" role="status"></p>
+    </details>
   </fieldset>
   <details><summary>Add a note (optional)</summary><label>Reason<input id="productReason" maxlength="200"></label></details><p id="productError" role="alert"></p><div class="actions"><button type="button" id="reloadProduct" class="secondary">Reload latest</button><button class="primary" id="saveProduct">Save merchandise</button></div>
 </form></dialog>
+<form id="productCampaignForm"></form>
 <dialog id="stockDialog"><form id="stockForm"><div class="section-heading"><h2 id="stockHeading">Add stock</h2><button type="button" class="secondary" data-close="stockDialog">Close</button></div><p id="stockSummary"></p><label id="stockQuantityLabel">Units<input id="stockQuantity" type="number" min="1" max="2147483647" step="1" required></label><details><summary>Add a note (optional)</summary><label>Reason<input id="stockReason" maxlength="200"></label></details><p id="stockError" role="alert"></p><div class="actions"><button type="button" class="secondary" data-close="stockDialog">Cancel</button><button class="primary" id="saveStock">Save change</button></div></form></dialog>
 <dialog id="historyDialog"><div class="section-heading"><div><h2 id="historyHeading">Inventory history</h2><small>Malaysia · UTC+8</small></div><button type="button" class="secondary" data-close="historyDialog">Close</button></div><div id="historyEntries"></div><div class="admin-toolbar"><button id="historyPrevious" class="secondary">Previous</button><span id="historyCount" class="muted"></span><button id="historyNext" class="secondary">Next</button></div></dialog>
 <dialog id="promotionsDialog" aria-labelledby="promotionsHeading">
@@ -60,5 +70,5 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=item-promotions"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=item-campaign-quantities"></script>
 </body></html>

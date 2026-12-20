@@ -50,6 +50,7 @@ function renderPending(message=''){
   $('checkAdmin').disabled=busy||!pending||!access.valid();
   $('newProduct').disabled=frozen();$('saveProduct').disabled=frozen();$('saveStock').disabled=frozen();
   $('openPromotions').disabled=frozen();
+  $('saveProductCampaign').disabled=frozen();
 }
 function drawProducts(){
   const filtered=filterMerchandise(products,{query:$('adminSearch').value,category:$('filterCategory').value,collection:$('filterCollection').value,status:$('filterStatus').value});
@@ -145,28 +146,43 @@ $('openPromotions').onclick=()=>{
 };
 $('startCampaign').onclick=()=>saveCampaign($('bulkPromotion').value);
 $('endCampaign').onclick=()=>saveCampaign('off');
-async function saveCampaign(mode){
+$('productCampaignForm').onsubmit=event=>{
+  event.preventDefault();
+  return saveCampaign(flashCampaign.mode,true);
+};
+function showProductCampaign(){
+  $('productCampaignBuy').value=flashCampaign.buy_quantity;
+  $('productCampaignFree').value=flashCampaign.free_quantity;
+  $('productBuyFreeLabel').textContent='Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity+' (same item code)';
+}
+async function saveCampaign(mode,fromEditor=false){
   if(frozen()||!access.valid())return;
+  const message=$(fromEditor?'productCampaignStatus':'campaignError');
   let buy=flashCampaign.buy_quantity,free=flashCampaign.free_quantity;
-  if(mode==='buy5'){
-    if(!$('campaignBuy').reportValidity()||!$('campaignFree').reportValidity())return;
-    buy=$('campaignBuy').valueAsNumber;free=$('campaignFree').valueAsNumber;
-    if(buy+free>2000){$('campaignError').textContent='Buy and free quantities must total 2,000 or fewer.';return;}
+  if(fromEditor||mode==='buy5'){
+    const buyInput=$(fromEditor?'productCampaignBuy':'campaignBuy');
+    const freeInput=$(fromEditor?'productCampaignFree':'campaignFree');
+    if(!buyInput.reportValidity()||!freeInput.reportValidity())return;
+    buy=buyInput.valueAsNumber;free=freeInput.valueAsNumber;
+    if(buy+free>2000){message.textContent='Buy and free quantities must total 2,000 or fewer.';return;}
   }
-  $('campaignError').textContent='';
-  busy=true;drawPromotionRows();
+  message.textContent='';
+  busy=true;drawPromotionRows();renderPending();
   try{
     flashCampaign=await rpc('pos_admin_flash_campaign',{
       ...access.auth(),p_mode:mode,p_buy:buy,p_free:free,p_version:flashCampaign.version,
     });
+    if(fromEditor)message.textContent='Campaign quantities saved.';
   }catch(error){
     if(access.valid()){
       try{flashCampaign=await rpc('pos_flash_campaign',{p_token:shopToken});}catch{}
     }
-    $('campaignError').textContent=error.message;
+    message.textContent=error.message;
   }finally{
     busy=false;
+    if(fromEditor)showProductCampaign();
     drawPromotionRows();
+    renderPending();
   }
 }
 $('promotionSearch').oninput=drawPromotionRows;
@@ -267,7 +283,8 @@ function openProduct(product=null){
   $('productFlashEnabled').checked=product?.flash_price_cents!=null;
   $('productFlash').value=product?.flash_price_cents==null?'':(product.flash_price_cents/100).toFixed(2);
   $('productBuy5').checked=!!product?.buy5_enabled;
-  $('productBuyFreeLabel').textContent='Buy '+flashCampaign.buy_quantity+' Free '+flashCampaign.free_quantity+' (same item code)';
+  showProductCampaign();
+  $('productCampaignStatus').textContent='';
   updateProductPromotions();renderPending();if(!$('productDialog').open)$('productDialog').showModal();
 }
 $('newProduct').onclick=()=>openProduct();
