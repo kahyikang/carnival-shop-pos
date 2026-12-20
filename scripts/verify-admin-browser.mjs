@@ -140,6 +140,17 @@ try{
   assert.equal(await evaluate("document.querySelectorAll('#promotionItems .promotion-item').length"),1);
   assert.match(await evaluate("document.getElementById('promotionItems').textContent"),/DEMO-B01.*RM6.00/s);
   assert.match(await evaluate("document.getElementById('promotionItems').textContent"),/Available: 120/);
+  await fill({promotionCategory:'',promotionPrice:'600',promotionStockSort:'desc'});
+  const redrawPromotions=()=>evaluate("document.getElementById('promotionStockSort').dispatchEvent(new Event('change'))");
+  const promotionCodes=()=>evaluate("[...document.querySelectorAll('#promotionItems strong')].map(item=>item.textContent)");
+  await redrawPromotions();
+  assert.deepEqual(await promotionCodes(),['DEMO-T01','DEMO-B01','DEMO-W01']);
+  await fill({promotionStockSort:'asc'});
+  await redrawPromotions();
+  assert.deepEqual(await promotionCodes(),['DEMO-W01','DEMO-B01','DEMO-T01']);
+  await fill({promotionPrice:'',promotionStockSort:''});
+  await redrawPromotions();
+  checks.push('promotion list filters regular prices and sorts by stock in both directions');
   await fill({promotionCategory:'',specialPrice:'3.50'});
   await evaluate("document.getElementById('promotionCategory').dispatchEvent(new Event('change'))");
   await click('#selectEligible');

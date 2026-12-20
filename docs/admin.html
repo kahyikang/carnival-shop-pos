@@ -63,6 +63,8 @@
   <div class="admin-form-grid">
     <label>Search item code or name<input type="search" id="promotionSearch"></label>
     <label>Category<select id="promotionCategory"><option value="">All categories</option></select></label>
+    <label>Regular price<select id="promotionPrice"><option value="">All prices</option></select></label>
+    <label>Sort by<select id="promotionStockSort"><option value="">Item code</option><option value="desc">Stock: high to low</option><option value="asc">Stock: low to high</option></select></label>
     <label>Offer status<select id="promotionStatus"><option value="">All items</option><option value="enabled">In this offer</option><option value="disabled">Outside this offer</option></select></label>
     <label id="specialPriceField">Special price for selected items (RM)<input id="specialPrice" type="number" min="0.01" step="0.01"></label>
   </div>
@@ -78,5 +80,5 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=shared-campaign-controls"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=promotion-stock-filter"></script>
 </body></html>

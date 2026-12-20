@@ -96,7 +96,8 @@ function promotionRows(filtered=true) {
   const flash=$('bulkPromotion').value==='flash';
   const search=$('promotionSearch').value.trim().toUpperCase();
   const category=$('promotionCategory').value,status=$('promotionStatus').value;
-  return products.filter(product=>product.active!==false&&!product.pending&&product.price_cents!=null&&product.stock>0)
+  const price=$('promotionPrice').value,sort=$('promotionStockSort').value;
+  const rows=products.filter(product=>product.active!==false&&!product.pending&&product.price_cents!=null&&product.stock>0)
   .map(product=>{
     return {
       product,
@@ -106,8 +107,10 @@ function promotionRows(filtered=true) {
     };
   }).filter(({product,enabled})=>!filtered||(
     (product.code+' '+product.name).toUpperCase().includes(search)&&(!category||product.category===category)&&
-    (!status||enabled===(status==='enabled'))
+    (!status||enabled===(status==='enabled'))&&(!price||product.price_cents===Number(price))
   ));
+  if(filtered&&sort)rows.sort((a,b)=>(sort==='desc'?b.product.stock-a.product.stock:a.product.stock-b.product.stock)||a.product.code.localeCompare(b.product.code));
+  return rows;
 }
 
 function campaignState(){
@@ -134,7 +137,7 @@ function drawPromotionRows() {
   const selected=promotionSelection.size;
   $('promotionCount').textContent=selected+' selected';
   for(const id of ['enablePromotion','disablePromotion'])$(id).disabled=frozen()||!selected;
-  for(const id of ['bulkPromotion','promotionSearch','promotionCategory','promotionStatus','specialPrice','selectEligible','selectEnabled','clearPromotionSelection'])$(id).disabled=busy;
+  for(const id of ['bulkPromotion','promotionSearch','promotionCategory','promotionStatus','promotionPrice','promotionStockSort','specialPrice','selectEligible','selectEnabled','clearPromotionSelection'])$(id).disabled=busy;
 }
 
 $('openPromotions').onclick=()=>{
@@ -143,7 +146,11 @@ $('openPromotions').onclick=()=>{
   $('promotionSearch').value='';
   $('specialPrice').value='';
   populateOptions('promotionCategory',[...new Set(promotionRows(false).map(row=>row.product.category))].sort(),'All categories');
+  const priceOptions=[...new Set(promotionRows(false).map(row=>row.product.price_cents))].sort((a,b)=>a-b);
+  $('promotionPrice').innerHTML='<option value="">All prices</option>'+priceOptions.map(price=>
+    '<option value="'+price+'">'+money(price)+'</option>').join('');
   $('promotionCategory').value='';$('promotionStatus').value='';
+  $('promotionPrice').value='';$('promotionStockSort').value='';
   $('campaignError').textContent='';
   $('bulkPromotion').value=flashCampaign.mode==='buy5'?'buy5':'flash';
   $('campaignBuy').value=flashCampaign.buy_quantity;
@@ -199,6 +206,8 @@ async function saveCampaign(mode,fromEditor=false,quantitiesOnly=false){
 $('promotionSearch').oninput=drawPromotionRows;
 $('promotionCategory').onchange=drawPromotionRows;
 $('promotionStatus').onchange=drawPromotionRows;
+$('promotionPrice').onchange=drawPromotionRows;
+$('promotionStockSort').onchange=drawPromotionRows;
 $('bulkPromotion').onchange=()=>{promotionSelection.clear();drawPromotionRows()};
 for(const [id,key] of [['selectEligible',null],['selectEnabled','enabled']]){
   $(id).onclick=()=>{
