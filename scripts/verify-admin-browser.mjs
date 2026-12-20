@@ -38,8 +38,8 @@ try{
   assert.equal(await evaluate("document.querySelectorAll('.merch-card').length"),1);
   await fill({adminSearch:''});checks.push('search and active/inactive/pending/unpriced stock filters');
 
-  for(const [kind,reason] of [['add_stock','Fictional pending delivery'],['reduce_stock','Fictional pending reconciliation']]){
-    await click(action('TEST-HELD',kind));await fill({stockQuantity:'2',stockReason:reason});await submit('stockForm');
+  for(const kind of ['add_stock','reduce_stock']){
+    await click(action('TEST-HELD',kind));await fill({stockQuantity:'2'});await submit('stockForm');
     await waitFor("!document.getElementById('stockDialog').open && !document.getElementById('newProduct').disabled");
     const held=await sqlRow('TEST-HELD');assert.equal(held.pending,true);assert.equal(held.price_cents,null);assert.equal(held.cost_cents,null);assert.equal(held.opening_stock,7);
   }
@@ -52,7 +52,7 @@ try{
   assert.equal(await evaluate("[...document.getElementById('categoryChoices').options].some(option=>option.value==='New category')"),true);
   assert.equal(await evaluate("[...document.getElementById('collectionChoices').options].some(option=>option.value==='2028')"),true);
   await click(action('UI-NEW','edit'));assert.equal(await evaluate("document.getElementById('productCode').readOnly"),true);
-  await fill({productPrice:'6',productCost:'4',productPending:false,productReason:'Confirmed local item'});await submit('productForm');
+  await fill({productPrice:'6',productCost:'4',productPending:false});await submit('productForm');
   await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
   const stockChange=async(kind,quantity,reason)=>{
     await click(action('UI-NEW',kind));await fill({...((kind==='set_active')?{}:{stockQuantity:String(quantity)}),stockReason:reason});await submit('stockForm');
@@ -122,8 +122,45 @@ try{
   await fill({filterStatus:''});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
   checks.push('existing category/year selection, out-of-stock badge/filter and disabled empty-stock reduction');
 
+  await click('#openPromotions');
+  await click('#selectEligible');
+  await click('#enablePromotion');
+  await waitFor("!document.getElementById('promotionsDialog').open && !document.getElementById('openPromotions').disabled");
+  assert.equal((await sqlRow('DEMO-B01')).flash_price_cents,500);
+  assert.equal((await sqlRow('DEMO-S01')).flash_price_cents,1600);
+  assert.equal((await sqlRow('TEST-HELD')).flash_price_cents,null);
+  assert.equal((await sqlRow('UI-NEW')).flash_price_cents,null);
+  await click('#openPromotions');await click('#selectEnabled');await click('#disablePromotion');
+  await waitFor("!document.getElementById('promotionsDialog').open && !document.getElementById('openPromotions').disabled");
+  assert.equal((await sqlRow('DEMO-B01')).flash_price_cents,null);
+  assert.equal((await sqlRow('DEMO-S01')).flash_price_cents,null);
+  assert.equal((await sqlRow('DEMO-T01')).buy5_enabled,true);
+  checks.push('bulk Flash Sale enable and disable apply approved prices and skip held or inactive items');
+
+  let bulkRequests=0;
+  preview.faults.afterRpc=async({name,args,result,response})=>{
+    if(name==='pos_admin_mutate'&&result.status==='applied'&&args.p_reason==='Enabled Flash Sale in bulk'&&++bulkRequests===2){
+      response.writeHead(200).end('<html>interrupted batch response</html>');
+      return true;
+    }
+    return false;
+  };
+  await click('#openPromotions');await click('#selectEligible');await click('#enablePromotion');
+  await waitFor("!document.getElementById('promotionsDialog').open && !document.getElementById('retryAdmin').disabled");
+  assert.match(await evaluate("document.getElementById('adminNotice').textContent"),/1 of \d+ changes confirmed/);
+  assert.equal(bulkRequests,2);
+  const beforeRetry=(await preview.database.owner.query("select count(*)::int as count from pos_private.products where flash_price_cents is not null")).rows[0].count;
+  assert.equal(beforeRetry,2);
+  await click('#retryAdmin');
+  await waitFor("document.getElementById('adminPending').classList.contains('hidden') && !document.getElementById('newProduct').disabled");
+  const afterRetry=(await preview.database.owner.query("select count(*)::int as count from pos_private.products where flash_price_cents is not null")).rows[0].count;
+  assert.equal(afterRetry,2);
+  preview.faults.afterRpc=null;
+  checks.push('an interrupted bulk change stops the batch and safely retries the same item');
+
   for(const width of [1440,768,390,320]){
     await browser.viewport(width);await browser.noOverflow('Admin list '+width);await browser.snapshot(width+'-admin-list');
+    await click('#openPromotions');await browser.noOverflow('Promotions '+width);await click('#promotionsDialog [data-close]');
     await click(action('UI-NEW','edit'));await browser.noOverflow('Admin editor '+width);await browser.snapshot(width+'-admin-edit');
     await evaluate("document.getElementById('productDialog').scrollTop=document.getElementById('productDialog').scrollHeight");
     assert.equal(await evaluate("(()=>{const button=document.getElementById('saveProduct').getBoundingClientRect(),dialog=document.getElementById('productDialog').getBoundingClientRect();return button.bottom<=dialog.bottom&&button.top>=dialog.top})()"),true);

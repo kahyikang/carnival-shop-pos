@@ -103,6 +103,15 @@ try{
     throw Error('CSV download did not complete: '+name);
   };
 
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const RealDate = Date;
+    window.testDate = new URLSearchParams(location.search).has('mock')
+      ? sessionStorage.getItem('mockDate') ?? '2026-12-22T15:59:59Z'
+      : '2026-12-20T12:00:00Z';
+    window.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [window.testDate])); }
+    };
+  `},sessionId);
   await send('Page.navigate',{url:base+'/?demo=1'},sessionId);
   await waitFor("document.querySelectorAll('.product').length===6");
   assert.match(await evaluate("document.getElementById('connection').textContent"),/DEMO/);
@@ -258,6 +267,9 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true},sessionId);
   await send('Page.navigate',{url:base+'/?mock=1'},sessionId);
   await waitFor("document.querySelectorAll('.product').length===1");
+  assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'4',disabled:false});
+  await evaluate("window.testDate='2026-12-22T16:00:00Z';window.dispatchEvent(new Event('focus'))");
+  assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'1',disabled:true});
   await evaluate("window.confirm=()=>true;document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
   const id=await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))[0]");
@@ -266,13 +278,18 @@ try{
   await waitFor("document.querySelector('.product img')?.naturalWidth > 0 && document.querySelector('#cartLines img')?.naturalWidth > 0");
   assert.equal(await evaluate("document.querySelector('.order-item b').textContent"),'2018-F02a');
   await snapshot('390-uncertain-checkout');
+  await evaluate("sessionStorage.setItem('mockDate','2026-12-23T16:00:00Z')");
   await send('Page.reload',{},sessionId);
   await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
+  assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'1',disabled:true});
   await click('#complete');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))"),[id,id]);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).length"),1);
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales'))[0].camp_day"),1);
+  assert.equal(await evaluate("document.getElementById('day').value"),'2');
+  checks.push('Malaysian midnight selects the camp day and a pending sale keeps its original day on retry');
   checks.push('unreadable online response, frozen saved basket, page reload, same-ID recovery');
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   const report={checks,exports:exportSummary,externalRequests:blocked.length,runtimeErrors:errors.length};

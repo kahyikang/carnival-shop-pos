@@ -2,6 +2,7 @@ import {money} from './pricing.js?v=scarf-35-50';
 import {itemPhoto} from './item-photos.js?v=3';
 import {PromotionSelection} from './promotions.js?v=scarf-35-50';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
+import {campDayFor} from './camp-day.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
 const config=forceDemo?{}:window.POS_CONFIG||{}, online=Boolean(config.supabaseUrl&&config.publishableKey);
@@ -25,7 +26,18 @@ const checkoutSession=new CheckoutSession({storage:durableStorage,key:'posPendin
  legacyStorage:online?sessionStorage:undefined,
  send:request=>online?rpc('pos_checkout',{p_token:token,...request}):demoCheckout(request),
  history:()=>online?rpc('pos_sales',{p_token:token}):Promise.resolve(getDemoState().sales)});
-function restorePending(){const saved=checkoutSession.pending;if(!saved)return;const r=saved.request;$('day').value=r.p_day;$('cashier').value=r.p_cashier;$('payment').value=r.p_payment;$('gacha').checked=r.p_promotion==='gacha';}
+function restorePending(){const saved=checkoutSession.pending;if(!saved)return;const r=saved.request;$('cashier').value=r.p_cashier;$('payment').value=r.p_payment;$('gacha').checked=r.p_promotion==='gacha';}
+
+function syncCampDay() {
+ const pendingDay=checkoutSession.pending?.request.p_day;
+ const automaticDay=campDayFor();
+ const savedDay=sessionStorage.getItem('campDay');
+ const manualDay=['1','2','3','4'].includes(savedDay)?Number(savedDay):1;
+ const day=pendingDay??automaticDay??manualDay;
+ $('day').value=String(day);
+ $('day').disabled=busy||pendingDay!=null||automaticDay!=null;
+ return day;
+}
 function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
 function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');$('connection').textContent=online?'Shared database':'DEMO · not live';$('logout').classList.toggle('hidden',!online);}
 async function refreshStock(silent=false){
@@ -70,7 +82,8 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
  $('promoRecommendation').classList.toggle('hidden',!p.count);
  $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
  $('complete').textContent=pending?'Retry same transaction':'Complete sale';
- for(const id of ['promo','gacha','clear','day','cashier','payment','received'])$(id).disabled=frozen;
+ for(const id of ['promo','gacha','clear','cashier','payment','received'])$(id).disabled=frozen;
+ syncCampDay();
  $('checkPending').classList.toggle('hidden',!pending);$('checkPending').disabled=busy;
  const status=checkoutSession.storageError||(pending?(busy?'Checking transaction. Keep this page open.':checkoutMessage||'Outcome not yet confirmed. Retry this same transaction; do not take payment again.')+' Transaction '+checkoutSession.pending.request.p_id+' · '+money(p.total):checkoutMessage);
  $('checkoutStatus').textContent=status;$('checkoutStatus').classList.toggle('hidden',!status);
@@ -84,7 +97,7 @@ $('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelect
 $('clear').onclick=()=>{if(busy||checkoutSession.pending)return;if(cart.size&&!confirm('Clear current basket?'))return;cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCart();drawCatalog()};
 $('gacha').onchange=()=>{if(busy||checkoutSession.pending)return;if(cart.size&& !confirm('Changing sale mode clears the basket. Continue?')){$('gacha').checked=!$('gacha').checked;return;}cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCatalog();drawCart();};
 $('payment').onchange=drawCart;$('received').oninput=drawCart;
-$('day').value=sessionStorage.getItem('campDay')||'1';$('cashier').value=sessionStorage.getItem('cashier')||'';
+$('cashier').value=sessionStorage.getItem('cashier')||'';
 restorePending();
 $('day').onchange=()=>sessionStorage.setItem('campDay',$('day').value);$('cashier').oninput=()=>sessionStorage.setItem('cashier',$('cashier').value);
 $('refresh').onclick=()=>refreshStock();
@@ -120,7 +133,7 @@ $('complete').onclick=async()=>{
  if(!pending&&p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)){notice('Stock changed. Review the basket.',true);return;}
  if(!pending&&payment==='Cash'&&$('received').value&&Math.round(Number($('received').value)*100)<p.total){notice('Cash received is insufficient.',true);return;}
  if(!pending&&!confirm('Confirm '+payment+' payment of '+money(p.total)+'?'))return;
- const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:Number($('day').value),p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:p};
+ const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:syncCampDay(),p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:p};
  busy=true;drawCart();
  try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.submit(input)));}
  catch(error){checkoutMessage=error.message+' Keep the pending order and retry the same transaction.';}
@@ -150,4 +163,5 @@ $('refreshReports').onclick=async()=>{await refreshStock(true);await loadSales()
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
 $('logout').onclick=async()=>{try{await rpc('pos_logout',{p_token:token})}finally{lock()}};
 if(online&&!token)lock();else{showApp();await refreshStock(true);await loadSales();}
-setInterval(()=>{if(online&&token&&!busy)refreshStock(true);},8000);
+window.addEventListener('focus',syncCampDay);
+setInterval(()=>{syncCampDay();if(online&&token&&!busy)refreshStock(true);},8000);

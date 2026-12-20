@@ -11,6 +11,7 @@ A responsive, dependency-free browser point-of-sale app for the four-day camp. I
 ## Before going live
 - No individual cashier accounts. Every device enters the same strong shop passphrase; cashier/counter is a label entered separately.
 - A separate shared admin passphrase protects stock changes and cancellations.
+- Checkout assigns Day 1 through Day 4 automatically on 23 through 26 December 2026 using Malaysian time. Outside those dates, the day remains selectable for local testing and off-schedule transactions. Pending checkout keeps the original day when retried.
 - The dedicated Admin page manages merchandise, activation, stock and promotion eligibility after the separately approved Admin migration. Existing item codes and opening stock stay fixed; all mutations are validated by database RPCs.
 - The promotion dropdown selects and applies the best eligible promotion by default. Cashiers can choose another eligible promotion or No promotion. Manual choices stay selected while eligible. Choose Use best eligible promotion to resume automatic selection.
 - Payment is recorded, **not collected or verified by the app**. Cash, DuitNow QR, Bank Transfer.
@@ -41,7 +42,9 @@ Open http://127.0.0.1:8002/admin.html and use the **generated fictional** shop/a
 
 Admin supports search and category/collection/status filters; existing or newly typed category/year values; create/edit; separate Add Stock and Reduce Stock; and activation without deletion. Active, inactive, pending, unpriced and out-of-stock badges are independent. Clearing a pending hold requires an explicit editor change and reason. Blank price/cost stays unknown rather than becoming zero. The editor shows approved flash prices and Buy 5 Free 1 eligibility without changing their rules.
 
-Every change requires a reason and uses a saved request ID. Stock actions use positive units and the displayed product version; a sale or another edit makes stale forms fail instead of overwriting stock. Keep uncertain requests until Retry or Check outcome confirms the result. Admin tokens are kept in page memory, expire after 15 minutes without activity, and can be revoked with Lock Admin. History includes recorded before/after values, stock delta, reason, label and UTC+8 timestamps; older movements lack some audit fields.
+Admin records an audit label automatically when the optional change note is blank. Stock actions use positive units and the displayed product version or ask you to refresh when stock changes. Keep uncertain requests until Retry or Check outcome confirms the result. Admin tokens are kept in page memory, expire after 15 minutes without activity, and can be revoked with Lock Admin. History includes recorded before/after values, stock delta, reason, label and UTC+8 timestamps.
+
+Open **Promotions** in Admin to view the current offers. For Flash Sale or Buy 5 Free 1, select item codes individually or select all eligible items shown, then enable them together. To end the offer, select all enabled items shown and disable them. Each item is saved separately through Supabase. If one change fails or has an uncertain outcome, the batch stops and shows how many changes were confirmed.
 
 For all development checks after a fresh clone:
 

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · Carnival Shop</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./admin.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · Carnival Shop</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./admin.css?v=promotion-tools"></head>
 <body>
 <header class="top"><div class="brand"><span class="mark">C</span><div><strong>Carnival Shop</strong><small>Merchandise administration</small></div></div><a class="header-link" href="./index.html" target="_blank" rel="noopener">Open POS</a><button id="lockAdmin" class="secondary hidden">Lock Admin</button></header>
 <main class="admin-shell">
@@ -8,7 +8,7 @@
   <section id="shopGate" class="gate hidden"><div class="panel"><h1>Open the shop</h1><form id="shopLogin"><label for="shopPin">Shared shop PIN</label><input id="shopPin" type="password" autocomplete="current-password" required><button class="primary">Verify shop access</button></form></div></section>
   <section id="adminGate" class="gate hidden"><div class="panel"><h1>Unlock Admin</h1><p>Locks after 15 minutes of inactivity.</p><form id="adminLogin"><label for="adminLabel">Administrator / counter label</label><input id="adminLabel" maxlength="60" placeholder="e.g. Supervisor, Counter A"><label for="adminPin">Administrator PIN</label><input id="adminPin" type="password" autocomplete="current-password" required><button class="primary">Unlock Admin</button></form></div></section>
   <section id="adminApp" class="hidden">
-    <div class="section-heading"><div><h1>Merchandise</h1><small id="adminIdentity"></small></div><div class="admin-toolbar"><button id="refreshAdmin" class="secondary">Refresh</button><button id="allHistory" class="secondary">View history</button><button id="newProduct" class="primary">Add merchandise</button></div></div>
+    <div class="section-heading"><div><h1>Merchandise</h1><small id="adminIdentity"></small></div><div class="admin-toolbar"><button type="button" id="openPromotions" class="secondary">Promotions</button><button id="refreshAdmin" class="secondary">Refresh</button><button id="allHistory" class="secondary">View history</button><button id="newProduct" class="primary">Add merchandise</button></div></div>
     <div id="adminPending" class="checkout-status hidden"><p id="adminPendingText" role="status"></p><div class="admin-toolbar"><button id="retryAdmin" class="primary">Retry same change</button><button id="checkAdmin" class="secondary">Check outcome</button></div></div>
     <div class="filters"><input id="adminSearch" type="search" placeholder="Search code, name, category or year" aria-label="Search merchandise"><select id="filterCategory" aria-label="Filter category"><option value="">All categories</option></select><select id="filterCollection" aria-label="Filter collection"><option value="">All collections</option></select><select id="filterStatus" aria-label="Filter status"><option value="">All statuses</option><option value="available">Available for sale</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="pending">Pending</option><option value="unpriced">Unpriced</option><option value="out-of-stock">Out of stock</option></select></div>
     <p id="productCount" class="muted" role="status"></p><div id="adminProducts" class="admin-products"></div>
@@ -20,9 +20,32 @@
   <label class="switch"><input id="productPending" type="checkbox" checked> Pending confirmation · unavailable for sale</label><label id="initialActiveLabel" class="switch"><input id="initialActive" type="checkbox"> Active · pending/unpriced items remain unavailable</label>
   <label>Notes<textarea id="productNote" maxlength="2000" rows="2"></textarea></label>
   <fieldset><legend>Existing promotions</legend><p id="eligibilityInfo" class="promotion-note"></p><label>Flash sale<select id="productFlash"><option value="">Disabled</option></select></label><label class="switch"><input id="productBuy5" type="checkbox"> Buy 5 Free 1 · same item code</label><p class="muted">Flash and Buy 5 Free 1 require confirmed cost. Other eligibility follows the existing category, price and basket rules. No stacking.</p></fieldset>
-  <label>Reason<input id="productReason" maxlength="200" required></label><p id="productError" role="alert"></p><div class="actions"><button type="button" id="reloadProduct" class="secondary">Reload latest</button><button class="primary" id="saveProduct">Save merchandise</button></div>
+  <details><summary>Add a note (optional)</summary><label>Reason<input id="productReason" maxlength="200"></label></details><p id="productError" role="alert"></p><div class="actions"><button type="button" id="reloadProduct" class="secondary">Reload latest</button><button class="primary" id="saveProduct">Save merchandise</button></div>
 </form></dialog>
-<dialog id="stockDialog"><form id="stockForm"><div class="section-heading"><h2 id="stockHeading">Add stock</h2><button type="button" class="secondary" data-close="stockDialog">Close</button></div><p id="stockSummary"></p><label id="stockQuantityLabel">Units<input id="stockQuantity" type="number" min="1" max="2147483647" step="1" required></label><label>Reason<input id="stockReason" maxlength="200" required></label><p id="stockError" role="alert"></p><div class="actions"><button type="button" class="secondary" data-close="stockDialog">Cancel</button><button class="primary" id="saveStock">Save change</button></div></form></dialog>
+<dialog id="stockDialog"><form id="stockForm"><div class="section-heading"><h2 id="stockHeading">Add stock</h2><button type="button" class="secondary" data-close="stockDialog">Close</button></div><p id="stockSummary"></p><label id="stockQuantityLabel">Units<input id="stockQuantity" type="number" min="1" max="2147483647" step="1" required></label><details><summary>Add a note (optional)</summary><label>Reason<input id="stockReason" maxlength="200"></label></details><p id="stockError" role="alert"></p><div class="actions"><button type="button" class="secondary" data-close="stockDialog">Cancel</button><button class="primary" id="saveStock">Save change</button></div></form></dialog>
 <dialog id="historyDialog"><div class="section-heading"><div><h2 id="historyHeading">Inventory history</h2><small>Malaysia · UTC+8</small></div><button type="button" class="secondary" data-close="historyDialog">Close</button></div><div id="historyEntries"></div><div class="admin-toolbar"><button id="historyPrevious" class="secondary">Previous</button><span id="historyCount" class="muted"></span><button id="historyNext" class="secondary">Next</button></div></dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js"></script>
+<dialog id="promotionsDialog" aria-labelledby="promotionsHeading">
+  <div class="section-heading"><h2 id="promotionsHeading">Promotions</h2><button type="button" class="secondary" data-close="promotionsDialog">Close</button></div>
+  <details><summary>Checkout promotion rules</summary><ul>
+    <li>Mix &amp; Match for RM6 items. Three for RM17, five for RM27, or ten for RM50.</li>
+    <li>RM20 scarves. Two for RM35 or three for RM50.</li>
+    <li>Bulk purchase gives 5% off above RM250.</li>
+    <li>Gacha records eligible prizes at RM5 each.</li>
+    <li>One promotion per checkout.</li>
+  </ul></details>
+  <label>Promotion<select id="bulkPromotion"><option value="flash">Flash Sale</option><option value="buy5">Buy 5 Free 1</option></select></label>
+  <label>Search by item code<input type="search" id="promotionSearch"></label>
+  <div class="admin-toolbar">
+    <button type="button" class="secondary" id="selectEligible">Select all eligible shown</button>
+    <button type="button" class="secondary" id="selectEnabled">Select all enabled shown</button>
+    <button type="button" class="secondary" id="clearPromotionSelection">Clear selection</button>
+  </div>
+  <p id="promotionCount" role="status"></p>
+  <div id="promotionItems"></div>
+  <div class="admin-toolbar">
+    <button type="button" class="primary" id="enablePromotion">Enable selected</button>
+    <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
+  </div>
+</dialog>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=promotion-tools"></script>
 </body></html>
