@@ -87,6 +87,15 @@ try {
       const base=doorBounds.bottom-imageHeight*0.0145;
       return imageHeight>glass.clientHeight*0.48 && Math.abs(cabinetFloor-base)<2;
     })()`),'Door should reach the cabinet floor at '+width+'px');
+    assert.ok(await evaluate(`(() => {
+      const button=document.getElementById('start');
+      const buttonBounds=button.getBoundingClientRect();
+      const handle=document.querySelector('.joystick');
+      const handleBounds=handle.getBoundingClientRect();
+      return Math.abs(buttonBounds.width-buttonBounds.height)<1 &&
+        getComputedStyle(button).borderRadius==='50%' &&
+        buttonBounds.right<handleBounds.left && handle.getAttribute('aria-hidden')==='true';
+    })()`),'Round Start button should sit left of the joystick at '+width+'px');
     await snapshot('idle-'+width);
   }
   const smallPoolHeight=await evaluate("document.getElementById('glass').offsetHeight");

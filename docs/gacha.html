@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#081b4e">
   <title>Gacha Machine · Carnival Shop</title>
-  <link rel="stylesheet" href="./gacha.css?v=door-floor">
+  <link rel="stylesheet" href="./gacha.css?v=arcade-controls">
 </head>
 <body>
   <main class="arcade" id="arcade">
@@ -54,8 +54,11 @@
       <div class="deck">
         <p id="stockStatus" class="stock-status" role="status">Checking prize pool…</p>
         <a id="unlock" href="./index.html?open=gacha" hidden>Unlock Shop POS</a>
-        <button class="start" type="button" id="start" disabled>START</button>
-        <button class="start next" type="button" id="next" hidden>Next Customer</button>
+        <div class="play-controls">
+          <button class="start" type="button" id="start" disabled>START</button>
+          <button class="start next" type="button" id="next" hidden>Next Customer</button>
+          <div class="joystick" aria-hidden="true"><span class="joystick-lever"></span></div>
+        </div>
       </div>
     </section>
   </main>
