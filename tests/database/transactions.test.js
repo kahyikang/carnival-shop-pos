@@ -270,4 +270,28 @@ test('existing SQL functions with isolated fictional inventory', {timeout:60000}
     assert.equal(cancelled.status,'cancelled');assert.equal(cancelled.lines[0].quantity,1);
     assert.equal(cancelled.total_cents,600);assert.equal(await stock(code),5);
   });
+
+  await t.test('daily sale numbers backfill and stay unique across cashiers and retries',async()=>{
+    const migration=await readFile(new URL('../../db/migrations/005_daily_sale_numbers.sql',import.meta.url),'utf8');
+    const history=async()=>(await cashierA.query('select public.pos_sales($1) as value',[tokenA])).rows[0].value;
+    const before=await history();
+    await admin.query(migration);
+    const numbered=await history();
+    assert.equal(numbered.length,before.length);
+    for(const sale of numbered)assert.ok(sale.sale_number>0);
+    assert.equal(new Set(numbered.map(sale=>sale.camp_day+':'+sale.sale_number)).size,numbered.length);
+    await admin.query(migration);
+    assert.deepEqual(await history(),numbered);
+    const nextDayOne=Math.max(0,...numbered.filter(sale=>sale.camp_day===1).map(sale=>sale.sale_number))+1;
+    const code=await product({stock:4});
+    const a=request([{code,qty:1}],600),b=request([{code,qty:1}],600);
+    const c=request([{code,qty:1}],600,{p_day:3});
+    const receipts=await Promise.all([checkout(cashierA,tokenA,a),checkout(cashierB,tokenB,b)]);
+    assert.deepEqual(await checkout(cashierB,tokenB,a),receipts[0]);
+    await checkout(cashierB,tokenB,c);
+    const after=await history(),lookup=r=>after.find(sale=>sale.id===r.p_id);
+    assert.deepEqual([lookup(a).sale_number,lookup(b).sale_number].sort((x,y)=>x-y),[nextDayOne,nextDayOne+1]);
+    assert.equal(lookup(c).sale_number,1);
+    assert.equal(await stock(code),1);
+  });
 });

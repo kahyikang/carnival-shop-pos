@@ -101,3 +101,19 @@ from (select pg_get_functiondef(
 ```
 
 Expect `4400`, `10000`, `7900`, `true`, and `true`. To roll back after approval, pause checkout and resolve uncertain sales first. Restore both saved function definitions together in one transaction using `pg_advisory_xact_lock(7420102)`, then restore the matching frontend. Existing sales stay in place.
+
+## Daily transaction codes
+
+[Migration 005](005_daily_sale_numbers.sql) assigns a permanent number per camp day, including for existing and cancelled sales. Existing sales are numbered by creation time with UUID as the tie-breaker. Cancellation keeps the number, and retrying the same checkout keeps its UUID and number. The frontend can run before migration 005 and displays the existing IDs until the database supplies daily numbers.
+
+After live migration approval, run the complete SQL script during a checkout pause. Use this read-only query to verify the result:
+
+```sql
+select camp_day, count(*) as sales, count(distinct sale_number) as unique_numbers,
+       min(sale_number) as first_number, max(sale_number) as last_number
+from pos_private.sales
+group by camp_day
+order by camp_day;
+```
+
+Each reported day should show equal sales and unique-number counts, with first number 1. If the frontend needs to be reverted, republish the previous frontend and leave assigned numbers in the database.

@@ -214,7 +214,7 @@ try{
   }
 
   await click('[data-tab="sales"]');
-  assert.match(await evaluate("document.querySelector('.sale-card details p').textContent"),/Mix & Match \+ Scarf bundle/);
+  assert.match(await evaluate("document.querySelector('.sale-card details p').textContent"),/Mix & Match · Scarf bundle/);
   await click('.cancel');
   await waitFor("document.getElementById('cancelSaleDialog').open");
   assert.equal(await evaluate("document.getElementById('cancelSalePin').type"),'password');
@@ -283,12 +283,14 @@ try{
   await evaluate("document.getElementById('historyDay').value='2';document.getElementById('historyDay').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
   const salesExport=await download('#salesCsv','carnival-sales.csv');
-  assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
+  assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Promotion 2','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
   assert.equal(salesExport.rows.length,6);
   assert.equal(new Set(salesExport.rows.map(row=>row.Transaction)).size,4);
   const cancelled=salesExport.rows.filter(row=>row.Status==='cancelled');
   assert.equal(cancelled.length,2);
-  assert.ok(cancelled.every(row=>row.Promotion==='mix_scarf'));
+  assert.ok(cancelled.every(row=>row.Promotion==='Mix & Match'&&row['Promotion 2']==='Scarf bundle'));
+  assert.ok(salesExport.rows.every(row=>row.Transaction==='CS-0'+row['Camp day']+'-001'));
+  assert.ok(salesExport.rows.every(row=>row.Time==='2026-12-20 20:00'));
   assert.equal(cancelled.find(row=>row['Total RM'])['Total RM'],'79');
   const completed=salesExport.rows.filter(row=>row.Status==='completed');
   assert.equal(completed.reduce((sum,row)=>sum+Number(row['Total RM']),0),62);
