@@ -294,4 +294,27 @@ test('existing SQL functions with isolated fictional inventory', {timeout:60000}
     assert.equal(lookup(c).sale_number,1);
     assert.equal(await stock(code),1);
   });
+
+  await t.test('active Flash Sale pauses bundles and discounts multiple item codes in one sale',async()=>{
+    await admin.query('update pos_private.products set flash_price_cents=null');
+    const badge=await product({stock:20}),scarf=await product({price:2000,category:'Scarves'});
+    const items=[{code:badge,qty:5},{code:scarf,qty:2}];
+    const bundle=request(items,6200,{p_promotion:'mix_scarf'});
+    const receipt=await checkout(cashierA,tokenA,bundle);
+    const migration=await readFile(new URL('../../db/migrations/006_pause_bundles_during_flash.sql',import.meta.url),'utf8');
+    await admin.query(migration);
+    await admin.query(migration);
+    const soldOutFlash=await product({stock:0,flash:500});
+    for(const [promotion,total] of [['mix',6700],['scarf',6500],['mix_scarf',6200]]){
+      await assert.rejects(checkout(cashierB,tokenB,request(items,total,{p_promotion:promotion})),/paused during Flash Sale/);
+    }
+    assert.deepEqual(await checkout(cashierB,tokenB,bundle),receipt);
+    assert.equal(await stock(badge),15);
+    const flashBadge=await product({flash:500});
+    const flashScarf=await product({price:2000,category:'Scarves',flash:1600});
+    const flashSale=request([{code:flashBadge,qty:3},{code:flashScarf,qty:2},{code:badge,qty:1}],5300,{p_promotion:'flash'});
+    assert.equal((await checkout(cashierA,tokenA,flashSale)).total_cents,5300);
+    await admin.query('update pos_private.products set flash_price_cents=null where code=any($1)',[[soldOutFlash,flashBadge,flashScarf]]);
+    assert.equal((await checkout(cashierA,tokenA,request(items,6200,{p_promotion:'mix_scarf'}))).total_cents,6200);
+  });
 });

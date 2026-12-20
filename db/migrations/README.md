@@ -117,3 +117,18 @@ order by camp_day;
 ```
 
 Each reported day should show equal sales and unique-number counts, with first number 1. If the frontend needs to be reverted, republish the previous frontend and leave assigned numbers in the database.
+
+## Pause bundles during Flash Sale
+
+[Migration 006](006_pause_bundles_during_flash.sql) pauses Mix & Match and Scarf bundles for new sales when an active, confirmed product has an enabled Flash Sale price. Bundles resume when all such flash prices are disabled, including any still enabled on sold-out items. A Flash Sale order uses the flash price for every eligible item in the basket. Regular prices apply to the remaining items when Flash Sale is selected. Buy 5 Free 1 and Gacha remain separate.
+
+After approval, pause checkout, resolve uncertain orders, run migration 006, then deploy the matching frontend and reload cashier devices. Verify that the trigger is enabled with:
+
+```sql
+select tgname, tgenabled
+from pg_trigger
+where tgrelid = 'pos_private.sales'::regclass
+  and tgname = 'pause_bundles_during_flash';
+```
+
+Expect one row with `tgenabled = 'O'`. Completed checkouts keep their original receipts and remain retryable. To revert, pause checkout and remove the `pause_bundles_during_flash` trigger from `pos_private.sales` with separate approval, then restore the matching frontend.

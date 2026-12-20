@@ -305,6 +305,27 @@ try{
   const exportSummary={stockRows:stockExport.rows.length,salesRows:salesExport.rows.length,transactions:4,completedRevenue:62,completedUnits:7};
   checks.push('downloaded stock/sales CSV: totals, cancelled records, all payment methods, quoting, Unicode, multiline fields and blank unknown prices');
 
+  await click('[data-tab="checkout"]');
+  await click('#gacha');
+  const demoFlash=enabled=>evaluate(`(()=>{
+    const state=JSON.parse(sessionStorage.getItem('demoState'));
+    state.products.find(p=>p.code==='DEMO-B01').flash_price_cents=${enabled?500:'null'};
+    state.products.find(p=>p.code==='DEMO-S01').flash_price_cents=${enabled?1600:'null'};
+    sessionStorage.setItem('demoState',JSON.stringify(state));
+    document.getElementById('refresh').click();
+  })()`);
+  await demoFlash(true);
+  await waitFor("!document.getElementById('flashMode').hidden");
+  await evaluate("for(let i=0;i<3;i++)document.querySelector('[data-code=\"DEMO-B01\"]').click();for(let i=0;i<2;i++)document.querySelector('[data-code=\"DEMO-S01\"]').click()");
+  assert.equal(await evaluate("document.getElementById('promo').value"),'flash');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM47.00');
+  assert.equal(await evaluate("document.querySelectorAll('#promoBreakdown > div').length"),2);
+  assert.equal(await evaluate("document.querySelector('#promo option[value=mix_scarf]')"),null);
+  await demoFlash(false);
+  await waitFor("document.getElementById('promo').value==='mix_scarf'");
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM52.00');
+  checks.push('multiple Flash Sale prices apply in one basket and both bundles resume after Flash Sale ends');
+
   // Test the online UI using a wholly fictional in-browser RPC adapter. It cannot
   // contact Supabase: all responses below are generated locally, and Fetch blocks other hosts.
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`

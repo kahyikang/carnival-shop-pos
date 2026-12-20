@@ -1,7 +1,7 @@
-import {money,promotionLabel} from './pricing.js?v=promotion-breakdown';
+import {money,promotionLabel,hasFlashPrice} from './pricing.js?v=flash-sale-mode';
 import {appliedPromotions,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=1';
 import {itemPhoto} from './item-photos.js?v=3';
-import {PromotionSelection} from './promotions.js?v=promotion-breakdown';
+import {PromotionSelection} from './promotions.js?v=flash-sale-mode';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 import {campDayFor} from './camp-day.js';
 import {confirmAction} from './confirm-dialog.js?v=1';
@@ -16,7 +16,7 @@ const demo=[
  {code:'DEMO-W01',name:'Sample wristband',category:'Wristbands',collection:'Demo',price_cents:600,cost_cents:200,stock:80,opening_stock:80},
  {code:'DEMO-S01',name:'Sample scarf',category:'Scarves',collection:'Demo',price_cents:2000,cost_cents:1200,stock:30,opening_stock:30},
  {code:'DEMO-F01',name:'Sample complete set',category:'Sets',collection:'Demo',price_cents:4000,cost_cents:2500,stock:10,opening_stock:10},
- {code:'DEMO-T01',name:'Sample tattoo sticker',category:'Tattoo stickers',collection:'Demo',price_cents:600,cost_cents:180,stock:200,opening_stock:200,buy5_enabled:true,flash_price_cents:500},
+ {code:'DEMO-T01',name:'Sample tattoo sticker',category:'Tattoo stickers',collection:'Demo',price_cents:600,cost_cents:180,stock:200,opening_stock:200,buy5_enabled:true},
  {code:'DEMO-F02',name:'Sample empty folder',category:'Folders & posters',collection:'Demo',price_cents:500,cost_cents:200,stock:50,opening_stock:50}
 ];
 const notice=(msg,error=false)=>{$('notice').textContent=msg;$('notice').className='notice'+(error?' error':'');};
@@ -69,7 +69,7 @@ function pricing(){
   const ls=s?.ls||r.p_items.map(item=>({code:item.code,name:item.code,qty:item.qty,price_cents:null}));
   return {...s,ls,count:ls.reduce((n,l)=>n+l.qty,0),sub:s?.sub??null,disc:s?.disc??null,total:r.p_expected_total,selected:r.p_promotion,opts:s?.opts||[{id:r.p_promotion,label:promotionLabel(r.p_promotion),discount:0}]};
  }
- return promotionSelection.quote(lines(),$('gacha').checked);
+ return promotionSelection.quote(lines(),$('gacha').checked,products.some(hasFlashPrice));
 }
 function drawPromotionBreakdown(quote){
  const selected=quote.opts.find(option=>option.id===quote.selected);
@@ -92,6 +92,7 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
   return '<option value="'+option.id+'">'+esc(option.label)+savings+autoApplied+'</option>';
  }).join('');
  $('promo').value=p.selected;
+ $('flashMode').hidden=pending||$('gacha').checked||!products.some(hasFlashPrice);
  drawPromotionBreakdown(p);
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
  $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
@@ -107,7 +108,7 @@ function changeQty(code,d){if(busy||checkoutSession.pending)return;let p=product
 $('products').addEventListener('click',e=>{const b=e.target.closest('[data-code]');if(b)changeQty(b.dataset.code,1)});
 $('cartLines').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)changeQty(b.dataset.code,b.dataset.action==='plus'?1:-1)});
 for(const id of ['search','category','year'])$(id).addEventListener(id==='search'?'input':'change',drawCatalog);
-$('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelection.select($('promo').value,lines(),$('gacha').checked);drawCart()};
+$('promo').onchange=()=>{if(busy||checkoutSession.pending)return;promotionSelection.select($('promo').value,lines(),$('gacha').checked,products.some(hasFlashPrice));drawCart()};
 function resetBasket(){
  cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='';drawCart();drawCatalog();
 }

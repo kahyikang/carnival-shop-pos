@@ -55,6 +55,7 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
       await applyMigration();
       await owner.query(await readFile(new URL('../db/migrations/004_combined_bundles.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/005_daily_sale_numbers.sql',import.meta.url),'utf8'));
+      await owner.query(await readFile(new URL('../db/migrations/006_pause_bundles_during_flash.sql',import.meta.url),'utf8'));
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

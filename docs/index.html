@@ -61,6 +61,7 @@
                 <div id="cartLines" class="cart-lines"></div>
                 <div class="totals">
                     <div><span>Subtotal</span><strong id="subtotal">RM0.00</strong></div><label for="promo">Promotion</label><select id="promo"></select>
+                    <p id="flashMode" class="promotion-note" hidden>Flash Sale active. Mix &amp; Match and Scarf bundles are paused.</p>
                     <dl id="promoBreakdown" class="promotion-breakdown" aria-label="Applied promotions" hidden></dl>
                     <div><span>Discount</span><strong id="discount" class="green">RM0.00</strong></div>
                     <div class="grand"><span>Payable</span><strong id="total">RM0.00</strong></div>
@@ -166,7 +167,7 @@
         </form>
     </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=daily-sale-codes"></script>
+    <script type="module" src="./app.js?v=flash-sale-mode"></script>
 </body>
 
 </html>
