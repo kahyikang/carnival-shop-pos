@@ -55,6 +55,8 @@ const names = [
     "2018-B02d",
     "2018-B03",
     "2018-F01 F",
+    "2018-F02a",
+    "2018-F02b",
     "2018-G01",
     "2018-S02",
     "2018-S04",
@@ -103,6 +105,7 @@ const names = [
 ];
 
 const photos = new Map(names.map(name => [name.toUpperCase(), name]));
+const refreshedPhotos = new Set(['10-F01 E', '2014-F02 E', '2015-B02']);
 
 export function itemPhoto(code) {
   const key = code.trim().toUpperCase();
@@ -111,5 +114,7 @@ export function itemPhoto(code) {
   if (!name && size && /^(?:XS|S|M|L|X{1,3}L)$/.test(size)) {
     name = photos.get(style + '-' + size) || photos.get(style);
   }
-  return name ? './item-photos/' + encodeURIComponent(name) + '.jpg' : null;
+  if (!name) return null;
+  const revision = refreshedPhotos.has(name) ? '?v=2' : '';
+  return './item-photos/' + encodeURIComponent(name) + '.jpg' + revision;
 }
