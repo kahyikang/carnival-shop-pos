@@ -54,7 +54,8 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
  const automaticOption=!pending&&!$('gacha').checked;
  $('promo').innerHTML=(automaticOption?'<option value="auto">Automatic (best savings)</option>':'')+p.opts.map(o=>'<option value="'+o.id+'">'+esc(o.label)+(o.discount>0?' · Save '+money(o.discount):'')+'</option>').join('');$('promo').value=automaticOption&&p.automatic?'auto':p.selected;
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
- $('promoRecommendation').textContent=pending?'Promotion saved with pending transaction.':p.count?(p.recommended.discount>0?'Best saving: '+p.recommended.label+' · Save '+money(p.recommended.discount):'No eligible discount for this basket.'):'Add merchandise to see a recommendation.';
+ $('promoRecommendation').textContent=pending?'Promotion saved with pending transaction.':p.count?(p.recommended.discount>0?'Best saving: '+p.recommended.label+' · Save '+money(p.recommended.discount):'No eligible discount for this basket.'):'';
+ $('promoRecommendation').classList.toggle('hidden',!p.count);
  $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
  $('complete').textContent=pending?'Retry same transaction':'Complete sale';
  for(const id of ['promo','gacha','clear','day','cashier','payment','received'])$(id).disabled=frozen;

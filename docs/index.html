@@ -18,7 +18,6 @@
     <main id="gate" class="gate hidden">
         <div class="panel">
             <h1>Open the shop</h1>
-            <p>Enter the shared shop PIN on this device. No individual cashier account is required.</p>
             <form id="loginForm"><label for="pin">Shop access PIN</label><input id="pin" type="password" minlength="4"
                     inputmode="numeric" autocomplete="current-password" required><button class="primary">Open
                     POS</button></form>
@@ -35,7 +34,6 @@
                 <div class="section-heading">
                     <div>
                         <h1>Checkout</h1>
-                        <p>Search merchandise, then add it to the order.</p>
                     </div><button class="secondary" id="refresh">Refresh stock</button>
                 </div>
                 <div class="filters"><input id="search" type="search" placeholder="Search code or item name"
@@ -62,8 +60,7 @@
                     item)</label>
                 <div id="cartLines" class="cart-lines"></div>
                 <div class="totals">
-                    <div><span>Subtotal</span><strong id="subtotal">RM0.00</strong></div><label for="promo">Promotion
-                        (one per order)</label><select id="promo" aria-describedby="promoRecommendation"></select>
+                    <div><span>Subtotal</span><strong id="subtotal">RM0.00</strong></div><label for="promo">Promotion</label><select id="promo" aria-describedby="promoRecommendation"></select>
                     <p id="promoRecommendation" class="promotion-note" role="status"></p>
                     <div><span>Discount</span><strong id="discount" class="green">RM0.00</strong></div>
                     <div class="grand"><span>Payable</span><strong id="total">RM0.00</strong></div>
@@ -77,14 +74,13 @@
                 <div id="checkoutStatus" role="status" aria-live="polite" class="checkout-status hidden"></div>
                 <button id="checkPending" type="button" class="secondary hidden">Check sales history</button>
                 <button class="primary checkout-button" id="complete">Complete
-                    sale</button><small>Verify payment before completing a sale. No bank integration.</small>
+                    sale</button><small>Verify payment before completing a sale.</small>
             </aside>
         </section>
         <section id="inventory" class="page hidden">
             <div class="section-heading">
                 <div>
                     <h1>Inventory</h1>
-                    <p>Opening stock, available stock and pending confirmations.</p>
                 </div><button id="stockCsv" class="secondary">Export stock CSV</button>
             </div><input id="inventorySearch" type="search" placeholder="Search inventory"
                 aria-label="Search inventory">
@@ -109,7 +105,6 @@
             <div class="section-heading">
                 <div>
                     <h1>Sales history</h1>
-                    <p>Internal transaction records. No receipts are issued.</p>
                 </div><button id="salesCsv" class="secondary">Export sales CSV</button>
             </div>
             <div class="filters"><select id="historyDay">
@@ -126,7 +121,6 @@
             <div class="section-heading">
                 <div>
                     <h1>Camp reports</h1>
-                    <p>Completed sales, discounts and remaining inventory.</p>
                 </div><button id="refreshReports" class="secondary">Refresh reports</button>
             </div>
             <div id="metrics" class="metrics"></div>
