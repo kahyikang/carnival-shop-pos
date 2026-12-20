@@ -29,7 +29,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffdc69;outline-offset:4p
 }
 .glass::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;background:linear-gradient(117deg,transparent 14%,#e5faff13 14.5%,#e5faff13 20%,transparent 20.5%,transparent 23%,#e5faff12 23.5%,transparent 28%);border:1px solid #b8e8ff77;border-radius:15px}
 .rail{position:absolute;inset:23px 0 auto;height:13px;background:linear-gradient(#b5cce9,#e6f6ff 25%,#6a85ad 60%,#283a63);box-shadow:0 5px 9px #092052}
-.portal{position:absolute;right:9%;bottom:17%;width:22%;height:52%;object-fit:contain;opacity:.8;pointer-events:none;filter:drop-shadow(0 0 9px #ff79aa99)}
+.portal{
+  position:absolute;right:6%;bottom:0;height:68%;max-width:54%;
+  object-fit:contain;object-position:center bottom;pointer-events:none;
+  transform:translateY(1.45%); /* Hide the transparent margin beneath the artwork. */
+}
 .capsules{
   --capsule-size:clamp(32px,5.5vw,53px);
   position:absolute;inset:0;z-index:1;

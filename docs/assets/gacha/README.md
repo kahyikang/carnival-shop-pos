@@ -6,4 +6,4 @@ Save the supplied transparent artwork in this folder using these filenames:
 - `shizuka.png`
 - `gian.png`
 
-Use `door.jpg` for the door inside the cabinet. Reload the Gacha page to see the updated artwork. The machine skips missing character decals.
+Use a transparent `door.png` for the door inside the cabinet. Keep the doorway opening transparent and the bottom margin tight so the frame meets the cabinet floor. The machine skips missing character decals.

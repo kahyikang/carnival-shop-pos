@@ -73,11 +73,21 @@ try {
   assert.equal(await evaluate("new Set([...document.querySelectorAll('#capsules img')].map(img=>img.src)).size"),7);
   await waitFor("document.querySelectorAll('[data-decal]:not([hidden]) img').length===5");
   await waitFor("document.querySelector('img.portal')?.naturalWidth>0");
-  assert.equal(await evaluate("document.querySelector('img.portal').getAttribute('src')"),'./assets/gacha/door.jpg');
+  assert.equal(await evaluate("document.querySelector('img.portal').getAttribute('src')"),'./assets/gacha/door.png');
   assert.equal(await evaluate("document.querySelector('[data-decal=\"scout-group\"]')"),null);
   assert.doesNotMatch(await evaluate("document.body.innerText"),/Cashier:/);
   for(const width of [1440,768,390,320]){
-    await viewport(width);await noOverflow('Gacha '+width);await snapshot('idle-'+width);
+    await viewport(width);await noOverflow('Gacha '+width);
+    assert.ok(await evaluate(`(() => {
+      const glass=document.getElementById('glass');
+      const door=glass.querySelector('.portal');
+      const doorBounds=door.getBoundingClientRect();
+      const cabinetFloor=glass.getBoundingClientRect().top+glass.clientTop+glass.clientHeight;
+      const imageHeight=Math.min(doorBounds.height,doorBounds.width*door.naturalHeight/door.naturalWidth);
+      const base=doorBounds.bottom-imageHeight*0.0145;
+      return imageHeight>glass.clientHeight*0.48 && Math.abs(cabinetFloor-base)<2;
+    })()`),'Door should reach the cabinet floor at '+width+'px');
+    await snapshot('idle-'+width);
   }
   const smallPoolHeight=await evaluate("document.getElementById('glass').offsetHeight");
   await evaluate("document.getElementById('fullscreen').click()",true);
