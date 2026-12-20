@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {options} from '../docs/pricing.js';
 import {PromotionSelection} from '../docs/promotions.js';
-import {promotionCases} from './fixtures/promotion-cases.js';
+import {combinedBundleCases} from './fixtures/promotion-cases.js';
 
-for(const fixture of promotionCases)test(fixture.name,()=>{
+for(const fixture of combinedBundleCases)test(fixture.name,()=>{
   const {lines,promotion,discount}=fixture;
   const selection=new PromotionSelection();
   const gacha=promotion==='gacha';

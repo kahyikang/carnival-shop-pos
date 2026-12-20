@@ -15,3 +15,9 @@
 .photo-missing { display: grid; place-items: center; background: var(--bg); color: var(--muted); font-weight: normal; font-size: 13px; }
 .tabs #gachaLink{display:inline-flex;align-items:center;padding:0 12px;color:var(--ink);font-size:.9rem;font-weight:750;white-space:nowrap;text-decoration:none}
 .tabs #gachaLink:hover,.tabs #gachaLink:focus-visible{text-decoration:underline}
+.promotion-breakdown{margin:10px 0;padding:4px 10px;background:var(--accent);border-radius:9px;font-size:14px}
+.promotion-breakdown>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:7px 0}
+.promotion-breakdown>div+div{border-top:1px solid var(--line)}
+.promotion-breakdown dt,.promotion-breakdown dd{font-weight:650}
+.promotion-breakdown dd{margin:0;color:var(--green);white-space:nowrap}
+.promotion-breakdown small{display:block;margin-top:2px;font-weight:400}

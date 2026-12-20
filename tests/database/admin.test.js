@@ -202,4 +202,11 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.ok((await db.rpc('pos_admin_products',{p_token:freshShop,p_admin_token:restored})).products.length);
     assert.equal((await owner.query("select active from pos_private.products where code='LEGACY'")).rows[0].active,false);
   });
+
+  await t.test('migration 004 preserves inactive-item protection and prior receipts on Admin checkout',async()=>{
+    await owner.query(await readFile(new URL('../../db/migrations/004_combined_bundles.sql',import.meta.url),'utf8'));
+    const freshShop=(await db.rpc('pos_login',{p_pin:credentials.shopPin})).token;
+    assert.equal((await db.rpc('pos_checkout',{...historic,p_token:freshShop})).total_cents,600);
+    await assert.rejects(db.rpc('pos_checkout',request({p_token:freshShop,p_promotion:'mix_scarf'})),/Unavailable stock/);
+  });
 });

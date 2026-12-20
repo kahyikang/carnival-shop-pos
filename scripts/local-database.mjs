@@ -51,7 +51,10 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
     await owner.query('create role anon;create role authenticated;create schema extensions;');
     await owner.query(await readFile(new URL('../db/schema.sql',import.meta.url),'utf8'));
     const applyMigration=async()=>owner.query(await readFile(new URL('../db/migrations/001_admin_merchandise.sql',import.meta.url),'utf8'));
-    if(migrate)await applyMigration();
+    if(migrate){
+      await applyMigration();
+      await owner.query(await readFile(new URL('../db/migrations/004_combined_bundles.sql',import.meta.url),'utf8'));
+    }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);
     if(seed){

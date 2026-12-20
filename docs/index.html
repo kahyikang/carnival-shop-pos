@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#182f2c">
     <title>Carnival Shop POS</title>
-    <link rel="stylesheet" href="./style.css?v=gacha-link">
+    <link rel="stylesheet" href="./style.css?v=promotion-breakdown">
 </head>
 
 <body>
@@ -62,6 +62,7 @@
                 <div class="totals">
                     <div><span>Subtotal</span><strong id="subtotal">RM0.00</strong></div><label for="promo">Promotion</label><select id="promo" aria-describedby="promoRecommendation"></select>
                     <p id="promoRecommendation" class="promotion-note" role="status"></p>
+                    <dl id="promoBreakdown" class="promotion-breakdown" aria-label="Applied promotions" hidden></dl>
                     <div><span>Discount</span><strong id="discount" class="green">RM0.00</strong></div>
                     <div class="grand"><span>Payable</span><strong id="total">RM0.00</strong></div>
                 </div><label>Payment method<select id="payment">
@@ -151,7 +152,7 @@
         </form>
     </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=gacha-link"></script>
+    <script type="module" src="./app.js?v=promotion-breakdown"></script>
 </body>
 
 </html>

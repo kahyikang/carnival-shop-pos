@@ -111,7 +111,7 @@ GitHub Pages is public. The site requires a server-validated shared passphrase t
 ## 5. Test before using real sales
 Use fictional inventory in isolated local PostgreSQL. `npm test` checks pricing, promotion selection, checkout recovery and the preview server. `test:db` exercises the actual SQL functions with separate cashier connections; `test:browser` checks the browser workflow, reports, CSV exports and responsive layout. No hosted test project is required. Hosted testing remains deferred.
 - Confirm the actual product codes, prices and available quantities.
-- Test a RM6 basket of 3, 5, 10 and split-quantity combinations; scarves 2/3; bulk exactly RM250 and above; ensure no stacking. Choose other promotion manually.
+- Test baskets of 3, 5, 8, 10 and 20 RM6 items, then add two or three eligible scarves. Confirm there is no Bulk Purchase option above RM250 and verify that manual promotion selection still works.
 - Admin activates approved flash prices only after confirming cost, and selects eligible items for buy five free one.
 - Run simultaneous cashier requests through separate local PostgreSQL connections for the same last unit. Only one completion should succeed; the other should get an unavailable-stock error. Never perform this test through the live Pages site.
 - Simulate interrupted checkout, retry same request ID; there must be one sale only.
@@ -128,7 +128,7 @@ Use fictional inventory in isolated local PostgreSQL. `npm test` checks pricing,
 - Where source-row references matched the old original stock workbook, recorded unit cost was carried over. Other cost is unknown, including assembled sets. Reported opening cost is partial, not proof of break-even.
 - Stale 'stock to confirm' notes for products already assigned updated codes are not imported a second time. Extra 2016 two loose badges remain unresolved.
 - Buy 5 Free 1 is conservatively calculated for six of the same product code (five paid + one free), only when admin enables that product and recorded cost does not exceed its effective selling price. Confirm if 'same type' means category instead.
-- All RM6 merchandise can participate in Mix & Match. Eligible RM20 scarves are two for RM35 or three for RM50. Bulk applies above RM250. Flash prices follow the original plan and require confirmed cost.
+- Mix & Match covers RM6 items at three for RM17, five for RM27, or ten for RM50. Eligible RM20 scarves are two for RM35 or three for RM50. Both bundle promotions can repeat and combine on the same order for the lowest price. The bulk discount is disabled for new sales. Flash Sale, Buy 5 Free 1 and Gacha stay separate. The updated frontend requires [migration 004](db/migrations/004_combined_bundles.sql) on live Supabase before publication.
 - Price and stock adjustments, including unblocking pending items, need a reason and admin passphrase. After the approved migration and frontend deployment, add new products through Admin with a verified unique code and initial quantity.
 
 ## Project structure

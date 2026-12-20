@@ -1,22 +1,51 @@
 export const money = cents => 'RM'+(cents/100).toFixed(2);
-export function bundleDiscount(n, tiers) {
-  const dp=Array(n+1).fill(0);
-  for(let i=1;i<=n;i++) for(const [q,d] of tiers) if(i>=q) dp[i]=Math.max(dp[i],dp[i-q]+d);
-  return dp[n];
+const labels={
+  none:'No promotion', mix:'Mix & Match', scarf:'Scarf bundle',
+  mix_scarf:'Mix & Match + Scarf bundle', bulk:'Bulk Purchase',
+  flash:'Flash sale', buy5:'Buy 5 Free 1 (same code)', gacha:'Gacha',
+};
+export const promotionLabel = id => Object.hasOwn(labels,id) ? labels[id] : id;
+
+function bundleOffer(id, units, unitPrice, tiers) {
+  const best = Array(units+1).fill(0);
+  const chosen = Array(units+1).fill(null);
+  for(let i=1;i<=units;i++){
+    best[i]=best[i-1];
+    for(const tier of tiers){
+      const [qty,saving]=tier;
+      if(i>=qty && best[i-qty]+saving>best[i]){
+        best[i]=best[i-qty]+saving;
+        chosen[i]=tier;
+      }
+    }
+  }
+  const counts=new Map();
+  for(let i=units;i>0;){
+    const tier=chosen[i];
+    if(tier)counts.set(tier,(counts.get(tier)||0)+1);
+    i-=tier?.[0]??1;
+  }
+  const bundles=tiers.filter(tier=>counts.has(tier)).map(tier=>{
+    const [qty,saving]=tier;
+    return {qty,count:counts.get(tier),price:qty*unitPrice-saving};
+  });
+  return {label:promotionLabel(id),discount:best[units],bundles};
 }
 export function options(lines) {
-  const subtotal=lines.reduce((s,l)=>s+l.price_cents*l.qty,0);
   const mix=lines.filter(l=>l.price_cents===600).reduce((s,l)=>s+l.qty,0);
-  const mixDiscount = mix >= 10 ? 1000 : mix >= 5 ? 300 : mix >= 3 ? 100 : 0;
+  const mixOffer=bundleOffer('mix',mix,600,[[10,1000],[5,300],[3,100]]);
   const scarf=lines.filter(l=>l.category==='Scarves'&&l.price_cents===2000).reduce((s,l)=>s+l.qty,0);
+  const scarfOffer=bundleOffer('scarf',scarf,2000,[[3,1000],[2,500]]);
   const flash=lines.reduce((s,l)=>s+(l.flash_price_cents!=null&&l.cost_cents!=null&&l.flash_price_cents>=l.cost_cents&&l.flash_price_cents<l.price_cents?(l.price_cents-l.flash_price_cents)*l.qty:0),0);
   const buy5=lines.reduce((s,l)=>s+(l.buy5_enabled&&l.cost_cents!=null&&l.price_cents*5>=l.cost_cents*6?Math.floor(l.qty/6)*l.price_cents:0),0);
   return [
-    {id:'none',label:'No promotion',discount:0},
-    {id:'mix',label:'Mix & Match',discount:mixDiscount},
-    {id:'scarf',label:'Scarf bundle',discount:bundleDiscount(scarf,[[2,500],[3,1000]])},
-    {id:'bulk',label:'Bulk purchase (over RM250)',discount:subtotal>25000?Math.round(subtotal*0.05):0},
-    {id:'flash',label:'Flash sale',discount:flash},
-    {id:'buy5',label:'Buy 5 Free 1 (same code)',discount:buy5},
+    {id:'none',label:promotionLabel('none'),discount:0},
+    {id:'mix',label:mixOffer.label,discount:mixOffer.discount,breakdown:[mixOffer]},
+    {id:'scarf',label:scarfOffer.label,discount:scarfOffer.discount,breakdown:[scarfOffer]},
+    {id:'mix_scarf',label:promotionLabel('mix_scarf'),
+      discount:mixOffer.discount>0&&scarfOffer.discount>0?mixOffer.discount+scarfOffer.discount:0,
+      breakdown:[mixOffer,scarfOffer]},
+    {id:'flash',label:promotionLabel('flash'),discount:flash},
+    {id:'buy5',label:promotionLabel('buy5'),discount:buy5},
   ].filter(x=>x.id==='none'||x.discount>0);
 }

@@ -19,7 +19,7 @@
   <div class="admin-form-grid"><label>Item code<input id="productCode" maxlength="120" required></label><label>Item name<input id="productName" maxlength="300" required></label><label>Category<input id="productCategory" list="categoryChoices" maxlength="100" required placeholder="Choose existing or type a new category"></label><label>Collection / year<input id="productCollection" list="collectionChoices" maxlength="100" required placeholder="Choose existing or type a new year"></label><label>Selling price (RM)<input id="productPrice" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" placeholder="Blank if unpriced"></label><label>Unit cost (RM)<input id="productCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Blank if unknown"></label><label id="initialStockLabel">Initial units<input id="initialStock" type="number" min="0" max="2147483647" step="1" value="0" required></label></div>
   <label class="switch"><input id="productPending" type="checkbox" checked> Pending confirmation · unavailable for sale</label><label id="initialActiveLabel" class="switch"><input id="initialActive" type="checkbox"> Active · pending/unpriced items remain unavailable</label>
   <label>Notes<textarea id="productNote" maxlength="2000" rows="2"></textarea></label>
-  <fieldset><legend>Existing promotions</legend><p id="eligibilityInfo" class="promotion-note"></p><label>Flash sale<select id="productFlash"><option value="">Disabled</option></select></label><label class="switch"><input id="productBuy5" type="checkbox"> Buy 5 Free 1 · same item code</label><p class="muted">Flash and Buy 5 Free 1 require confirmed cost. Other eligibility follows the existing category, price and basket rules. No stacking.</p></fieldset>
+  <fieldset><legend>Existing promotions</legend><p id="eligibilityInfo" class="promotion-note"></p><label>Flash sale<select id="productFlash"><option value="">Disabled</option></select></label><label class="switch"><input id="productBuy5" type="checkbox"> Buy 5 Free 1 · same item code</label><p class="muted">Flash and Buy 5 Free 1 require confirmed cost.</p></fieldset>
   <details><summary>Add a note (optional)</summary><label>Reason<input id="productReason" maxlength="200"></label></details><p id="productError" role="alert"></p><div class="actions"><button type="button" id="reloadProduct" class="secondary">Reload latest</button><button class="primary" id="saveProduct">Save merchandise</button></div>
 </form></dialog>
 <dialog id="stockDialog"><form id="stockForm"><div class="section-heading"><h2 id="stockHeading">Add stock</h2><button type="button" class="secondary" data-close="stockDialog">Close</button></div><p id="stockSummary"></p><label id="stockQuantityLabel">Units<input id="stockQuantity" type="number" min="1" max="2147483647" step="1" required></label><details><summary>Add a note (optional)</summary><label>Reason<input id="stockReason" maxlength="200"></label></details><p id="stockError" role="alert"></p><div class="actions"><button type="button" class="secondary" data-close="stockDialog">Cancel</button><button class="primary" id="saveStock">Save change</button></div></form></dialog>
@@ -27,11 +27,11 @@
 <dialog id="promotionsDialog" aria-labelledby="promotionsHeading">
   <div class="section-heading"><h2 id="promotionsHeading">Promotions</h2><button type="button" class="secondary" data-close="promotionsDialog">Close</button></div>
   <details><summary>Checkout promotion rules</summary><ul>
-    <li>Mix &amp; Match for RM6 items. Three for RM17, five for RM27, or ten for RM50. Only one tier per order.</li>
+    <li>Mix &amp; Match for RM6 items. Three for RM17, five for RM27, or ten for RM50.</li>
     <li>RM20 scarves. Two for RM35 or three for RM50.</li>
-    <li>Bulk purchase gives 5% off above RM250.</li>
+    <li>Mix &amp; Match and scarf bundles can repeat and combine for the lowest price.</li>
     <li>Gacha records eligible prizes at RM5 each.</li>
-    <li>One promotion per checkout.</li>
+    <li>Flash Sale, Buy 5 Free 1, and Gacha are each applied separately.</li>
   </ul></details>
   <label>Promotion<select id="bulkPromotion"><option value="flash">Flash Sale</option><option value="buy5">Buy 5 Free 1</option></select></label>
   <label>Search by item code<input type="search" id="promotionSearch"></label>
@@ -47,5 +47,5 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=promotion-tools"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=combined-bundles"></script>
 </body></html>

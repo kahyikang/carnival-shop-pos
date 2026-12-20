@@ -7,7 +7,7 @@ import {createServer} from 'node:net';
 import {once} from 'node:events';
 import EmbeddedPostgres from 'embedded-postgres';
 import {CheckoutSession,createRpc} from '../../docs/checkout.js';
-import {promotionCases} from '../fixtures/promotion-cases.js';
+import {combinedBundleCases} from '../fixtures/promotion-cases.js';
 
 // This suite creates its own database process. It never reads docs/config.js,
 // environment connection strings, private inventory, or real access PINs.
@@ -169,7 +169,40 @@ test('existing SQL functions with isolated fictional inventory', {timeout:60000}
     }
   });
 
-  for(const fixture of promotionCases)await t.test('SQL rule: '+fixture.name,async()=>{
+  await t.test('migration 004 preserves old receipts and rejects stale pricing for new transactions',async()=>{
+    const bulkCode=await product({price:26000}), mixCode=await product({stock:20});
+    const oldBulk=request([{code:bulkCode,qty:1}],24700,{p_promotion:'bulk'});
+    const oldMix=request([{code:mixCode,qty:8}],4500,{p_promotion:'mix'});
+    const receipts=[await checkout(cashierA,tokenA,oldBulk),await checkout(cashierA,tokenA,oldMix)];
+    const migration=await readFile(new URL('../../db/migrations/004_combined_bundles.sql',import.meta.url),'utf8');
+    await admin.query(migration);
+    await admin.query(migration);
+    assert.deepEqual(await checkout(cashierB,tokenB,oldBulk),receipts[0]);
+    assert.deepEqual(await checkout(cashierB,tokenB,oldMix),receipts[1]);
+    await assert.rejects(checkout(cashierA,tokenA,{...oldBulk,p_id:crypto.randomUUID()}),/Promotion not applicable/);
+    await assert.rejects(checkout(cashierA,tokenA,{...oldMix,p_id:crypto.randomUUID()}),/Price or promotion changed/);
+    assert.equal(await stock(bulkCode),9);
+    assert.equal(await stock(mixCode),12);
+  });
+
+  await t.test('combined bundles reject forged totals, deduct once across connections, and restore on cancellation',async()=>{
+    const mixCode=await product({stock:12}), scarfCode=await product({price:2000,category:'Scarves'});
+    const sale=request([{code:mixCode,qty:8},{code:scarfCode,qty:2}],7900,{p_promotion:'mix_scarf'});
+    await assert.rejects(checkout(cashierA,tokenA,{...sale,p_expected_total:7700}),/Price or promotion changed/);
+    const receipts=await Promise.all([checkout(cashierA,tokenA,sale),checkout(cashierB,tokenB,sale)]);
+    assert.deepEqual(receipts[0],receipts[1]);
+    assert.equal(receipts[0].total_cents,7900);
+    assert.equal(await stock(mixCode),4);
+    assert.equal(await stock(scarfCode),8);
+    assert.equal(await count('sales',sale.p_id),1);
+    const cancel=()=>cashierA.query('select public.pos_cancel($1,$2,$3,$4)',[tokenA,adminPin,sale.p_id,'Fictional bundle cancellation']);
+    await cancel();
+    await cancel();
+    assert.equal(await stock(mixCode),12);
+    assert.equal(await stock(scarfCode),10);
+  });
+
+  for(const fixture of combinedBundleCases)await t.test('SQL rule: '+fixture.name,async()=>{
     const items=[];
     for(const line of fixture.lines){
       const invalidFlash=line.flash_price_cents!==null&&(line.cost_cents===null||line.flash_price_cents<line.cost_cents||line.flash_price_cents>=line.price_cents);

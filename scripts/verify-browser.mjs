@@ -120,34 +120,46 @@ try{
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.match(await evaluate("document.getElementById('promo').selectedOptions[0].textContent"),/Auto/);
   await evaluate("for(let i=0;i<2;i++)document.querySelector('.product[data-code=\"DEMO-S01\"]').click()");
-  assert.equal(await evaluate("document.getElementById('promo').value"),'scarf');
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM65.00');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix_scarf');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM62.00');
   await click('.product[data-code="DEMO-S01"]');
-  assert.equal(await evaluate("document.getElementById('promo').value"),'scarf');
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM80.00');
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix_scarf');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM77.00');
   await evaluate("for(let i=0;i<3;i++)document.querySelector('#cartLines [data-action=minus][data-code=\"DEMO-S01\"]').click()");
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.equal(await evaluate("document.querySelector('#approvePromotion, #promoApprovalStatus, #useRecommended')"),null);
   assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
   await evaluate("document.getElementById('promo').value='none';document.getElementById('promo').dispatchEvent(new Event('change'));document.querySelector('[data-code=\"DEMO-B01\"]').click()");
   assert.equal(await evaluate("document.getElementById('promo').value"),'none');
+  assert.equal(await evaluate("document.getElementById('promoBreakdown').hidden"),true);
   await evaluate("document.getElementById('promo').value='mix';document.getElementById('promo').dispatchEvent(new Event('change'))");
   await click('[data-code="DEMO-B01"]');
   assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
   await click('[data-code="DEMO-B01"]');
   assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM45.00');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
   await evaluate("document.getElementById('promo').value='auto';document.getElementById('promo').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.match(await evaluate("document.getElementById('promo').selectedOptions[0].textContent"),/Auto/);
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM45.00');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
+  await evaluate("for(let i=0;i<2;i++)document.querySelector('.product[data-code=\"DEMO-S01\"]').click()");
+  assert.equal(await evaluate("document.getElementById('promo').value"),'mix_scarf');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM79.00');
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:1000,deviceScaleFactor:1,mobile:true},sessionId);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('#promoBreakdown > div')].map(row=>[
+    row.querySelector('dt').firstChild.nodeValue,row.querySelector('small').textContent,row.querySelector('dd').textContent
+  ])`),[
+    ['Mix & Match','5 for RM27.00 · 3 for RM17.00','−RM4.00'],
+    ['Scarf bundle','2 for RM35.00','−RM5.00'],
+  ]);
+  assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length"),1);
-  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix');
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix_scarf');
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),112);
-  checks.push('single promotion dropdown, immediate discounts, manual selection, automatic mode, repeated clicks');
+  checks.push('repeatable Mix & Match, combined scarf bundle, manual selection, automatic mode, repeated clicks');
 
   for(const width of [1440,768,390,320]){
     await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<641},sessionId);
@@ -162,6 +174,7 @@ try{
   }
 
   await click('[data-tab="sales"]');
+  assert.match(await evaluate("document.querySelector('.sale-card details p').textContent"),/Mix & Match \+ Scarf bundle/);
   await evaluate("window.prompt=()=> 'Fictional test only';document.querySelector('.cancel').click()");
   await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales[0].status==='cancelled'");
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),120);
@@ -224,10 +237,12 @@ try{
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
   const salesExport=await download('#salesCsv','carnival-sales.csv');
   assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
-  assert.equal(salesExport.rows.length,5);
+  assert.equal(salesExport.rows.length,6);
   assert.equal(new Set(salesExport.rows.map(row=>row.Transaction)).size,4);
-  assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled').length,1);
-  assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled')[0]['Total RM'],'45');
+  const cancelled=salesExport.rows.filter(row=>row.Status==='cancelled');
+  assert.equal(cancelled.length,2);
+  assert.ok(cancelled.every(row=>row.Promotion==='mix_scarf'));
+  assert.equal(cancelled.find(row=>row['Total RM'])['Total RM'],'79');
   const completed=salesExport.rows.filter(row=>row.Status==='completed');
   assert.equal(completed.reduce((sum,row)=>sum+Number(row['Total RM']),0),62);
   assert.equal(completed.reduce((sum,row)=>sum+Number(row['Discount RM']),0),7);

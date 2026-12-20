@@ -196,7 +196,7 @@ function updateEligibility(){
   const flash=current===''?null:Number(current);
   $('productFlash').setCustomValidity(flash!=null&&(flash!==eligibility.flash||product.cost_cents==null||flash<product.cost_cents)?'Choose an approved flash price with confirmed cost at or below that price, or disable flash sale.':'');
   $('productBuy5').setCustomValidity($('productBuy5').checked&&!eligibility.buy5?'Buy 5 Free 1 requires confirmed cost at or below the effective selling price.':'');
-  $('eligibilityInfo').textContent='Mix & Match: '+(eligibility.mix?'eligible':'not eligible')+' · Scarf bundle: '+(eligibility.scarf?'eligible':'not eligible')+' · Gacha: '+(eligibility.gacha?'eligible':'not eligible')+'. Bulk purchase follows the existing basket total rule.';
+  $('eligibilityInfo').textContent='Mix & Match: '+(eligibility.mix?'eligible':'not eligible')+' · Scarf bundle: '+(eligibility.scarf?'eligible':'not eligible')+' · Gacha: '+(eligibility.gacha?'eligible':'not eligible');
 }
 function openProduct(product=null){
   if(frozen())return;editing=product;

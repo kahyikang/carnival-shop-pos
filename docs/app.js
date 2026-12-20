@@ -1,6 +1,6 @@
-import {money} from './pricing.js?v=mix-single-tier';
+import {money,promotionLabel} from './pricing.js?v=promotion-breakdown';
 import {itemPhoto} from './item-photos.js?v=3';
-import {PromotionSelection} from './promotions.js?v=mix-single-tier';
+import {PromotionSelection} from './promotions.js?v=promotion-breakdown';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 import {campDayFor} from './camp-day.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -65,9 +65,21 @@ function pricing(){
  const saved=checkoutSession.pending;
  if(saved){const r=saved.request,s=saved.snapshot;
   const ls=s?.ls||r.p_items.map(item=>({code:item.code,name:item.code,qty:item.qty,price_cents:null}));
-  return {...s,ls,count:ls.reduce((n,l)=>n+l.qty,0),sub:s?.sub??null,disc:s?.disc??null,total:r.p_expected_total,selected:r.p_promotion,opts:s?.opts||[{id:r.p_promotion,label:r.p_promotion,discount:0}]};
+  return {...s,ls,count:ls.reduce((n,l)=>n+l.qty,0),sub:s?.sub??null,disc:s?.disc??null,total:r.p_expected_total,selected:r.p_promotion,opts:s?.opts||[{id:r.p_promotion,label:promotionLabel(r.p_promotion),discount:0}]};
  }
  return promotionSelection.quote(lines(),$('gacha').checked);
+}
+function drawPromotionBreakdown(quote){
+ const selected=quote.opts.find(option=>option.id===quote.selected);
+ const applied=quote.disc>0&&selected ? selected.breakdown??[selected] : [];
+ const list=$('promoBreakdown');
+ list.innerHTML=applied.map(offer=>{
+  const bundleText=offer.bundles?.map(({qty,count,price})=>
+    (count>1?count+' × ':'')+qty+' for '+money(price)).join(' · ');
+  return '<div><dt>'+esc(offer.label)+(bundleText?'<small>'+esc(bundleText)+'</small>':'')+
+    '</dt><dd>−'+money(offer.discount)+'</dd></div>';
+ }).join('');
+ list.hidden=applied.length===0;
 }
 function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=busy||pending;$('cartCount').textContent=p.count;
  $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div class="order-item">'+photoMarkup(l.code,true)+'<div><b>'+esc(l.code)+'</b>'+(l.price_cents==null?'':'<small>'+money(l.price_cents)+'</small>')+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
@@ -78,6 +90,7 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
   return '<option value="'+option.id+'">'+esc(option.label)+savings+autoApplied+'</option>';
  }).join('');
  $('promo').value=p.selected;
+ drawPromotionBreakdown(p);
  $('subtotal').textContent=p.sub==null?'Saved order':money(p.sub);$('discount').textContent=p.disc==null?'Saved order':money(p.disc);$('total').textContent=money(p.total);
  $('promoRecommendation').textContent=pending?'Promotion saved with pending transaction.':p.count?(p.recommended.discount>0?'Best saving: '+p.recommended.label+' · Save '+money(p.recommended.discount):'No eligible discount for this basket.'):'';
  $('promoRecommendation').classList.toggle('hidden',!p.count);
@@ -150,7 +163,7 @@ $('stockRows').onclick=e=>{const b=e.target.closest('[data-edit]');if(!b)return;
 $('closeEdit').onclick=()=>$('editDialog').close();
 $('editForm').onsubmit=async(e)=>{e.preventDefault();const cents=id=>$(id).value===''?null:Math.round(Number($(id).value)*100);const args={p_code:editProduct.code,p_stock:Number($('editQty').value),p_price:cents('editPrice'),p_cost:cents('editCost'),p_flash:cents('editFlash'),p_pending:$('editPending').checked,p_buy5:$('editBuy5').checked,p_reason:$('editReason').value,p_expected_stock:editProduct.stock};try{if(online)await rpc('pos_adjust',{p_token:token,p_admin:$('adminPin').value,...args});else{Object.assign(editProduct,{stock:args.p_stock,price_cents:args.p_price,cost_cents:args.p_cost,flash_price_cents:args.p_flash,pending:args.p_pending,buy5_enabled:args.p_buy5});saveDemoState({products,sales:getDemoState().sales})}$('editDialog').close();await refreshStock(true);notice('Stock adjustment recorded.')}catch(err){$('editError').textContent=err.message}};
 async function loadSales(){try{sales=online?await rpc('pos_sales',{p_token:token}):getDemoState().sales;drawSales();drawReports();}catch(e){notice(e.message,true)}}
-function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(new Date(s.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(s.promotion)+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
+function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(new Date(s.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(promotionLabel(s.promotion))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
 $('historyDay').onchange=drawSales;$('historySearch').oninput=drawSales;
 $('salesRows').onclick=async e=>{const b=e.target.closest('[data-cancel]');if(!b)return;const reason=prompt('Cancellation reason (refund payment separately):');if(!reason)return;const pin=prompt('Shared admin PIN:');if(!pin)return;try{if(online)await rpc('pos_cancel',{p_token:token,p_admin:pin,p_id:b.dataset.cancel,p_reason:reason});else{let s=sales.find(x=>x.id===b.dataset.cancel);if(s.status==='completed'){s.status='cancelled';s.cancellation_reason=reason;for(let l of s.lines)products.find(p=>p.code===l.code).stock+=l.quantity;}saveDemoState({products,sales})}await refreshStock(true);await loadSales();notice('Sale cancelled; stock restored.')}catch(err){notice(err.message,true)}};
 function drawReports(){let completed=sales.filter(s=>s.status==='completed'),rev=completed.reduce((s,x)=>s+x.total_cents,0),discount=completed.reduce((s,x)=>s+x.discount_cents,0),units=completed.flatMap(s=>s.lines).reduce((s,l)=>s+l.quantity,0),remaining=products.reduce((s,p)=>s+(p.pending||p.active===false?0:p.stock),0),cost=products.reduce((s,p)=>s+(p.pending||p.cost_cents==null?0:p.opening_stock*p.cost_cents),0);$('metrics').innerHTML=[['Net revenue',money(rev)],['Transactions',completed.length],['Units sold',units],['Available stock',remaining],['Discounts',money(discount)],['Recorded opening cost only',money(cost)],['Revenue less partial recorded cost',money(rev-cost)],['Gacha sales',money(completed.filter(s=>s.promotion==='gacha').reduce((a,s)=>a+s.total_cents,0))]].map(([l,v])=>'<div class="metric"><small>'+esc(l)+'</small><strong>'+esc(v)+'</strong></div>').join('');

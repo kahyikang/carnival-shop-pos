@@ -9,10 +9,10 @@ test('largest eligible saving is selected immediately in automatic mode', () => 
   const selection = new PromotionSelection();
   const lines = [badge(5), scarf(3)];
   const quote = selection.quote(lines);
-  assert.equal(quote.recommended.id, 'scarf');
-  assert.equal(quote.selected, 'scarf');
-  assert.equal(quote.disc, 1000);
-  assert.equal(quote.total, quote.sub - 1000);
+  assert.equal(quote.recommended.id, 'mix_scarf');
+  assert.equal(quote.selected, 'mix_scarf');
+  assert.equal(quote.disc, 1300);
+  assert.equal(quote.total, quote.sub - 1300);
   assert.equal(quote.automatic, true);
 });
 
@@ -21,7 +21,7 @@ test('a manual choice stays selected while eligible, even if another saves more'
   selection.select('mix', [badge(5), scarf(3)]);
   const quote = selection.quote([badge(5), scarf(4)]);
   assert.equal(quote.selected, 'mix');
-  assert.equal(quote.recommended.id, 'scarf');
+  assert.equal(quote.recommended.id, 'mix_scarf');
   assert.equal(quote.disc, 300);
   assert.equal(quote.automatic, false);
 });
@@ -40,8 +40,8 @@ test('automatic mode follows the greatest saving as the basket changes', () => {
   const selection = new PromotionSelection();
   assert.equal(selection.quote([badge(5)]).selected, 'mix');
   const quote = selection.quote([badge(5), scarf(3)]);
-  assert.equal(quote.selected, 'scarf');
-  assert.equal(quote.disc, 1000);
+  assert.equal(quote.selected, 'mix_scarf');
+  assert.equal(quote.disc, 1300);
   assert.equal(quote.automatic, true);
 });
 
@@ -63,7 +63,7 @@ test('an ineligible manual promotion falls back to the best eligible option', ()
   assert.equal(quote.automatic, true);
 });
 
-test('reselecting another eligible promotion never stacks discounts', () => {
+test('selecting a single bundle replaces the combined discount', () => {
   const selection = new PromotionSelection();
   const lines = [badge(5), scarf(3)];
   selection.quote(lines);
@@ -77,7 +77,7 @@ test('cashier can return from manual selection to automatic recommendations', ()
   const selection = new PromotionSelection();
   const lines = [badge(5), scarf(3)];
   selection.select('none', lines);
-  assert.equal(selection.select('auto', lines).selected, 'scarf');
+  assert.equal(selection.select('auto', lines).selected, 'mix_scarf');
   assert.equal(selection.manual, false);
 });
 
@@ -97,4 +97,15 @@ test('gacha pricing applies immediately and cannot stack another promotion', () 
   assert.deepEqual(quote.opts.map(option => option.id), ['gacha']);
   assert.equal(quote.total, 2500);
   assert.equal(quote.disc, 500);
+});
+
+test('automatic pricing compares the combined bundles with separate special offers', () => {
+  const selection = new PromotionSelection();
+  const quote = selection.quote([
+    {...badge(5),cost_cents:400,flash_price_cents:500},
+    {...scarf(2),cost_cents:1200,flash_price_cents:1600},
+  ]);
+  assert.equal(quote.opts.find(option => option.id==='mix_scarf').discount,800);
+  assert.equal(quote.selected,'flash');
+  assert.equal(quote.disc,1300);
 });

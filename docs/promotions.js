@@ -1,4 +1,4 @@
-import {options} from './pricing.js?v=mix-single-tier';
+import {options} from './pricing.js?v=promotion-breakdown';
 
 // Selection changes the cashier workflow only. All discounts come from pricing.js.
 export class PromotionSelection {

@@ -73,3 +73,31 @@ order by qty;
 ```
 
 Expect `1700`, `2700`, `4500`, `5100`, `5000`, and `11000` respectively.
+
+## Repeatable Mix & Match and scarf bundles
+
+[Migration 004](004_combined_bundles.sql) disables new Bulk Purchase discounts, enables repeatable Mix & Match tiers and adds a combined Mix & Match and scarf checkout option. The migration preserves existing sales and their original totals on retry. It changes function definitions only. Apply it last if installing or reapplying earlier migrations, since those can replace the checkout or bundle function.
+
+1. Obtain approval to apply the migration to live Supabase. Pause checkout at every counter and resolve any uncertain checkouts before switching pricing versions.
+2. Save the two previous function definitions privately using the read-only query below. The migration works with both the original checkout and the Admin checkout. If the installed pricing expressions differ from those migrations, it stops and rolls back.
+3. Run the full `004_combined_bundles.sql` in the Supabase SQL Editor, then run the verification query. Do not rerun the schema, seed, or PIN scripts.
+4. Publish the matching frontend. Have cashiers reload the POS before resuming sales.
+
+```sql
+select pg_get_functiondef('public.pos_checkout(text,uuid,integer,text,text,text,jsonb,integer)'::regprocedure)
+       as checkout_before,
+       pg_get_functiondef('pos_private.bundle(integer,text)'::regprocedure) as bundle_before;
+```
+
+```sql
+select 4800 - pos_private.bundle(8, 'mix') as eight_mix_sen,
+       12000 - pos_private.bundle(20, 'mix') as twenty_mix_sen,
+       8800 - pos_private.bundle(8, 'mix') - pos_private.bundle(2, 'scarf') as combined_sen,
+       position('mix_scarf' in definition)>0 as combined_option_installed,
+       position('when ''bulk'' then 0' in definition)>0 as bulk_disabled
+from (select pg_get_functiondef(
+  'public.pos_checkout(text,uuid,integer,text,text,text,jsonb,integer)'::regprocedure
+) as definition) checkout;
+```
+
+Expect `4400`, `10000`, `7900`, `true`, and `true`. To roll back after approval, pause checkout and resolve uncertain sales first. Restore both saved function definitions together in one transaction using `pg_advisory_xact_lock(7420102)`, then restore the matching frontend. Existing sales stay in place.

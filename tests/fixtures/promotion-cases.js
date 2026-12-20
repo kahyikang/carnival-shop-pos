@@ -37,3 +37,18 @@ export const promotionCases=[
   example('gacha does not stack enabled discounts','gacha',[line(6,{flash:500,buy5:true})],600),
   example('no promotion charges regular price','none',[line(10),line(3,{price:2000,category:'Scarves',code:'TEST-B'})],0),
 ];
+
+export const combinedBundleCases=[
+  ...[[1,0],[2,0],[3,100],[4,100],[5,300],[6,300],[8,400],[9,400],[10,1000],
+    [13,1100],[15,1300],[19,1400],[20,2000],[23,2100]]
+    .map(([qty,discount])=>example('repeatable mix quantity '+qty,'mix',[line(qty)],discount)),
+  ...promotionCases.filter(fixture=>fixture.promotion!=='bulk'&&!fixture.name.startsWith('mix quantity ')),
+  example('bulk discount is disabled above RM250','bulk',[line(26,{price:1000})],0),
+  example('combined bundles repeat across item codes and do not count a RM20 T-shirt', 'mix_scarf',[
+    line(8),line(7,{code:'TEST-B',category:'Bags'}),
+    line(2,{code:'TEST-C',price:2000,category:'Scarves'}),line(3,{code:'TEST-D',price:2000,category:'Scarves'}),
+    line(1,{code:'TEST-E',price:2000,category:'T-shirts'}),
+  ],2800),
+  example('combined option needs both bundles','mix_scarf',[line(5),line(1,{price:2000,category:'Scarves',code:'TEST-B'})],0),
+  example('combined option needs enough RM6 items','mix_scarf',[line(2),line(3,{price:2000,category:'Scarves',code:'TEST-B'})],0),
+];
