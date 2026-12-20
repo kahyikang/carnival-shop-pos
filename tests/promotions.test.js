@@ -126,3 +126,16 @@ test('campaign offers and bundles combine across separate item codes',()=>{
   assert.equal(selection.quote(lines,false,{...campaign,mode:'flash'}).selected,'flash_mix_scarf');
   assert.equal(selection.quote(lines,false,{...campaign,mode:'off'}).selected,'mix_scarf');
 });
+
+test('one basket can use different buy and free quantities for two item codes',()=>{
+  const selection=new PromotionSelection();
+  const quote=selection.quote([
+    {...badge(5),buy5_enabled:true,buy_quantity:3,free_quantity:2},
+    {...badge(4),code:'SECOND',buy5_enabled:true,buy_quantity:1,free_quantity:1},
+    {...badge(3),code:'REGULAR'},
+  ],false,{mode:'buy5',buy_quantity:5,free_quantity:1});
+  assert.equal(quote.selected,'buy5_mix');
+  assert.equal(quote.total,4700);
+  assert.deepEqual(quote.opts.find(option=>option.id===quote.selected).breakdown.map(offer=>offer.label),
+    ['Buy 3 Free 2 · TEST-BADGE','Buy 1 Free 1 · SECOND','Mix & Match']);
+});

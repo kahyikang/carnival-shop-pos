@@ -264,5 +264,22 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
       p_items:[{code:'COST-TEST',qty:3},{code:'MIX-008',qty:3},{code:'SCARF-008',qty:2}]});
     assert.equal((await db.rpc('pos_checkout',buyWithBundles)).total_cents,6400);
     assert.equal((await db.rpc('pos_checkout',mixed)).total_cents,5400);
+    const perItem=await readFile(new URL('../../db/migrations/009_per_item_buy_free.sql',import.meta.url),'utf8');
+    await owner.query(perItem);await owner.query(perItem);
+    const setRule=async(code,buy,free)=>{
+      const product=(await db.rpc('pos_admin_products',session)).products.find(p=>p.code===code);
+      return db.rpc('pos_admin_mutate',{...session,p_id:crypto.randomUUID(),p_action:'edit',p_code:code,
+        p_expected_version:product.version,p_data:{buy_quantity:buy,free_quantity:free},p_reason:'Fictional item offer'});
+    };
+    assert.equal((await setRule('PROMO-TEST',2,null)).status,'rejected');
+    assert.equal((await setRule('PROMO-TEST',3,2)).status,'applied');
+    assert.equal((await setRule('COST-TEST',1,1)).status,'applied');
+    const itemOrder=request({p_token:shopToken,p_promotion:'buy5_mix',p_expected_total:4700,
+      p_items:[{code:'PROMO-TEST',qty:5},{code:'COST-TEST',qty:4},{code:'MIX-008',qty:3}]});
+    assert.equal((await db.rpc('pos_checkout',itemOrder)).total_cents,4700);
+    const itemReceipt=(await db.rpc('pos_sales',{p_token:shopToken})).find(s=>s.id===itemOrder.p_id);
+    assert.deepEqual(itemReceipt.item_buy_free,{'PROMO-TEST':{buy:3,free:2},'COST-TEST':{buy:1,free:1}});
+    await setRule('PROMO-TEST',4,1);
+    assert.equal((await db.rpc('pos_checkout',itemOrder)).total_cents,4700);
   });
 });

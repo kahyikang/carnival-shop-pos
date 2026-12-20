@@ -167,3 +167,16 @@ position('flash_mix_scarf' in pg_get_functiondef(
   'public.pos_checkout(text,uuid,integer,text,text,text,jsonb,integer)'::regprocedure
 ))>0 as mixed_offers_enabled;
 ```
+
+## Per-item Buy X Free Y
+
+[Migration 009](009_per_item_buy_free.sql) follows migration 008. It adds optional buy and free quantities per item. Existing participating items use the campaign defaults until a pair is saved from the item editor. New sales record the actual offer for each discounted item code, even when the same basket uses different quantities.
+
+After approval, pause checkout, resolve uncertain requests and run the full migration. Publish the matching frontend after the SQL succeeds. The following read-only check should return one enabled trigger:
+
+```sql
+select tgname, tgenabled from pg_trigger
+where tgrelid='pos_private.sales'::regclass and tgname='snapshot_item_buy_free';
+```
+
+Before applying the script, save the current checkout and Admin merchandise mutation definitions with `pg_get_functiondef`. To roll back with approval, pause checkout, restore those functions and the previous frontend, and remove the `snapshot_item_buy_free` trigger. Keep the sales snapshots and product quantities.

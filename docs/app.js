@@ -1,7 +1,7 @@
-import {money,promotionLabel} from './pricing.js?v=custom-flash';
-import {appliedPromotions,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=3';
+import {money,promotionLabel} from './pricing.js?v=item-buy-free';
+import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=item-buy-free';
 import {itemPhoto} from './item-photos.js?v=3';
-import {PromotionSelection} from './promotions.js?v=custom-flash';
+import {PromotionSelection} from './promotions.js?v=item-buy-free';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 import {campDayFor} from './camp-day.js';
 import {confirmAction} from './confirm-dialog.js?v=1';
@@ -225,7 +225,7 @@ async function loadSales(){
   return null;
  }
 }
-function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(saleCode(s)+' '+s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.sale_number?saleCode(s):s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(saleDate(s.created_at))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(appliedPromotions(s.promotion,s).join(' · '))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
+function drawSales(){let d=$('historyDay').value,q=$('historySearch').value.toLowerCase();$('salesRows').innerHTML=sales.filter(s=>(!d||s.camp_day===Number(d))&&(saleCode(s)+' '+s.id+' '+s.cashier).toLowerCase().includes(q)).map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.sale_number?saleCode(s):s.id.slice(0,8))+' · Day '+s.camp_day+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(saleDate(s.created_at))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(appliedPromotions(s.promotion,s).join(' · '))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+(itemBuyFreeLabel(s,l.code)?' · '+esc(itemBuyFreeLabel(s,l.code)):'')+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'}
 $('historyDay').onchange=drawSales;$('historySearch').oninput=drawSales;
 const cancelSaleDialog=$('cancelSaleDialog');
 const cancelSaleForm=$('cancelSaleForm');
@@ -291,9 +291,11 @@ $('salesCsv').onclick=async()=>{
   csv('carnival-sales.csv',[
    ['Transaction','Time','Camp day','Cashier','Payment','Promotion','Promotion 2','Promotion 3','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM'],
    ...latest.flatMap(s=>{
-    const [first,second='',third='']=appliedPromotions(s.promotion,s);
-    return s.lines.map((l,i)=>[saleCode(s),saleDate(s.created_at),s.camp_day,s.cashier,s.payment,first,second,third,s.status,
-     i===0?s.subtotal_cents/100:'',i===0?s.discount_cents/100:'',i===0?s.total_cents/100:'',l.code,l.name,l.quantity,l.price_cents/100]);
+    return s.lines.map((l,i)=>{
+     const [first,second='',third='']=appliedPromotions(s.promotion,s,l.code);
+     return [saleCode(s),saleDate(s.created_at),s.camp_day,s.cashier,s.payment,first,second,third,s.status,
+      i===0?s.subtotal_cents/100:'',i===0?s.discount_cents/100:'',i===0?s.total_cents/100:'',l.code,l.name,l.quantity,l.price_cents/100];
+    });
    }),
   ]);
  }catch{

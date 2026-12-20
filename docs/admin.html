@@ -22,29 +22,14 @@
   <fieldset><legend>Item promotions</legend>
     <label class="switch"><input id="productFlashEnabled" type="checkbox"> Enable special price</label>
     <label id="productFlashField" class="hidden">Special price (RM)<input id="productFlash" type="number" min="0.01" step="0.01"></label>
-    <label class="switch"><input id="productBuy5" type="checkbox"> <span>Include in <span id="productBuyFreeLabel">Buy X Free Y</span></span></label>
-    <details>
-      <summary>Flash Sale settings</summary>
-      <p id="productCampaignState" role="status"></p>
-      <label>Flash Sale offer<select id="productCampaignOffer" form="productCampaignForm">
-        <option value="flash">Flash Sale prices</option><option value="buy5">Buy X Free Y</option>
-      </select></label>
-      <div class="admin-form-grid">
-        <label>Buy quantity<input id="productCampaignBuy" form="productCampaignForm" type="number" min="1" max="1999" step="1" required></label>
-        <label>Free quantity<input id="productCampaignFree" form="productCampaignForm" type="number" min="1" max="1999" step="1" required></label>
-      </div>
-      <small class="muted">These quantities apply to every item in the campaign.</small>
-      <div class="admin-toolbar">
-        <button id="startProductCampaign" type="button" class="primary">Start Flash Sale</button>
-        <button id="endProductCampaign" type="button" class="secondary">End Flash Sale</button>
-        <button id="saveProductCampaign" type="submit" form="productCampaignForm" class="secondary">Save campaign quantities</button>
-      </div>
-      <p id="productCampaignStatus" role="status"></p>
-    </details>
+    <label class="switch"><input id="productBuy5" type="checkbox"> Enable Buy X Free Y</label>
+    <div class="admin-form-grid hidden" id="productBuyFreeFields">
+      <label>Buy quantity<input id="productBuyQuantity" type="number" min="1" max="1999" step="1"></label>
+      <label>Free quantity<input id="productFreeQuantity" type="number" min="1" max="1999" step="1"></label>
+    </div>
   </fieldset>
   <details><summary>Add a note (optional)</summary><label>Reason<input id="productReason" maxlength="200"></label></details><p id="productError" role="alert"></p><div class="actions"><button type="button" id="reloadProduct" class="secondary">Reload latest</button><button class="primary" id="saveProduct">Save merchandise</button></div>
 </form></dialog>
-<form id="productCampaignForm"></form>
 <dialog id="stockDialog"><form id="stockForm"><div class="section-heading"><h2 id="stockHeading">Add stock</h2><button type="button" class="secondary" data-close="stockDialog">Close</button></div><p id="stockSummary"></p><label id="stockQuantityLabel">Units<input id="stockQuantity" type="number" min="1" max="2147483647" step="1" required></label><details><summary>Add a note (optional)</summary><label>Reason<input id="stockReason" maxlength="200"></label></details><p id="stockError" role="alert"></p><div class="actions"><button type="button" class="secondary" data-close="stockDialog">Cancel</button><button class="primary" id="saveStock">Save change</button></div></form></dialog>
 <dialog id="historyDialog"><div class="section-heading"><div><h2 id="historyHeading">Inventory history</h2><small>Malaysia · UTC+8</small></div><button type="button" class="secondary" data-close="historyDialog">Close</button></div><div id="historyEntries"></div><div class="admin-toolbar"><button id="historyPrevious" class="secondary">Previous</button><span id="historyCount" class="muted"></span><button id="historyNext" class="secondary">Next</button></div></dialog>
 <dialog id="promotionsDialog" aria-labelledby="promotionsHeading">
@@ -57,8 +42,8 @@
   <p id="campaignError" class="dialog-error" role="alert"></p>
   <label>Flash Sale offer<select id="bulkPromotion"><option value="flash">Flash Sale prices</option><option value="buy5">Buy X Free Y</option></select></label>
   <div class="admin-form-grid hidden" id="buyFreeFields">
-    <label>Buy quantity<input id="campaignBuy" type="number" min="1" max="1999" step="1" value="5" required></label>
-    <label>Free quantity<input id="campaignFree" type="number" min="1" max="1999" step="1" value="1" required></label>
+    <label>Default buy quantity<input id="campaignBuy" type="number" min="1" max="1999" step="1" value="5" required></label>
+    <label>Default free quantity<input id="campaignFree" type="number" min="1" max="1999" step="1" value="1" required></label>
   </div>
   <div class="admin-form-grid">
     <label>Search item code or name<input type="search" id="promotionSearch"></label>
@@ -80,5 +65,5 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=promotion-stock-filter"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=item-buy-free"></script>
 </body></html>
