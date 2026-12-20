@@ -50,5 +50,5 @@ test('demo preview does not serve the configured live database connection', asyn
   t.after(()=>new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve())));
   const response=await fetch('http://127.0.0.1:'+server.address().port+'/config.js');
   assert.equal(response.status,200);
-  assert.equal(await response.text(),'window.POS_CONFIG = {};\n');
+  assert.equal(await response.text(),'window.POS_CONFIG = { localDemo: true };\n');
 });

@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {once} from 'node:events';
+import {createPreviewServer} from './serve.mjs';
+import {createBrowserSession} from './browser-session.mjs';
+import {demoProducts} from '../docs/gacha-pool.js';
+
+const server=createPreviewServer({demo:true});
+const serve=server.listeners('request')[0];
+const decals=new Set(['doraemon','scout-group','dorami','suneo','shizuka','gian'].map(name=>'/assets/gacha/'+name+'.png'));
+const missingDecals=new Set();
+let simulateMissingDecals=true;
+server.removeListener('request',serve);
+server.on('request',(request,response)=>{
+  if(decals.has(request.url)&&simulateMissingDecals){
+    missingDecals.add(request.url);
+    response.writeHead(404).end();
+    return;
+  }
+  if(decals.has(request.url)&&!existsSync(new URL('../docs'+request.url,import.meta.url))){
+    response.writeHead(200,{'Content-Type':'image/png'}).end(Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFioAAAAASUVORK5CYII=','base64',
+    ));
+    return;
+  }
+  serve(request,response);
+});
+server.listen(0,'127.0.0.1');
+await once(server,'listening');
+const base='http://127.0.0.1:'+server.address().port;
+let browser;
+try {
+  browser=await createBrowserSession({base,artifacts:'artifacts/gacha-browser'});
+  const {navigate,evaluate,click,waitFor,viewport,noOverflow,snapshot}=browser;
+  await browser.media([{name:'prefers-reduced-motion',value:'no-preference'}]);
+  await browser.init(`
+    if (new URLSearchParams(location.search).has('mock')) {
+      Object.defineProperty(window,'POS_CONFIG',{get:()=>({supabaseUrl:location.origin,publishableKey:'fictional'}),set:()=>{}});
+      sessionStorage.setItem('posToken','fictional-shop');
+      window.calls=[];
+      window.poolMode='ready';
+      window.fetch=async (url,options)=>{
+        const name=new URL(url).pathname.split('/').at(-1);
+        window.calls.push(name);
+        if(name!=='pos_stock'||JSON.parse(options.body).p_token!=='fictional-shop')throw Error('Unexpected request');
+        if(window.poolMode==='offline')throw Error('Fictional network failure');
+        const products=${JSON.stringify(demoProducts)};
+        return Response.json(window.poolMode==='missing'?products.filter(p=>p.category!=='Scarves'):products);
+      };
+      crypto.getRandomValues=sample=>{sample[0]=0;return sample;};
+    }
+  `);
+  await navigate('/index.html');
+  await waitFor("document.querySelector('#gachaLink')?.getAttribute('href')==='./gacha.html'");
+  await navigate('/gacha.html');
+  await waitFor("!document.getElementById('start').disabled");
+  // Decals load independently of the prize pool.
+  for(let attempt=0;attempt<100&&missingDecals.size<decals.size;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.equal(await evaluate("document.querySelectorAll('[data-decal]:not([hidden])').length"),0);
+  assert.equal(missingDecals.size,6);
+  simulateMissingDecals=false;
+  await browser.reload();
+  await waitFor("!document.getElementById('start').disabled");
+  assert.match(await evaluate("document.getElementById('stockStatus').textContent"),/Demo/);
+  assert.equal(await evaluate("document.querySelectorAll('#capsules .capsule').length"),30);
+  await waitFor("document.querySelectorAll('#capsules img').length===7 && [...document.querySelectorAll('#capsules img')].every(img=>img.naturalWidth>0)");
+  assert.equal(await evaluate("new Set([...document.querySelectorAll('#capsules img')].map(img=>img.src)).size"),7);
+  await waitFor("document.querySelectorAll('[data-decal]:not([hidden]) img').length===6");
+  assert.doesNotMatch(await evaluate("document.body.innerText"),/Cashier:/);
+  for(const width of [1440,768,390,320]){
+    await viewport(width);await noOverflow('Gacha '+width);await snapshot('idle-'+width);
+  }
+  await evaluate("document.getElementById('fullscreen').click()",true);
+  await waitFor("document.fullscreenElement?.id==='arcade'");
+  await evaluate("document.exitFullscreen()");
+  await navigate('/gacha.html?mock=1');
+  await waitFor("!document.getElementById('start').disabled");
+  await evaluate(`window.capsuleSteps = {};
+    window.startedAt=performance.now();
+    new MutationObserver(() => {
+      const carried=document.querySelector('#carried .capsule img');
+      const released=document.querySelector('.capsule.released img');
+      if(carried)window.capsuleSteps.carried=new URL(carried.src).pathname;
+      if(released)window.capsuleSteps.released=new URL(released.src).pathname;
+    }).observe(document.getElementById('glass'),{childList:true,subtree:true});`);
+  await evaluate("for(let i=0;i<15;i++)document.getElementById('start').click()");
+  await waitFor("document.getElementById('claw').dataset.target==='2016-P02'");
+  assert.equal(await evaluate("document.getElementById('start').disabled"),true);
+  await waitFor("!document.getElementById('result').hidden",14000);
+  const elapsed=await evaluate("performance.now()-window.startedAt");
+  assert.ok(elapsed>=6800&&elapsed<9500,'Claw should take about seven seconds, observed '+elapsed+' ms');
+  assert.equal(await evaluate("document.getElementById('glass').dataset.animationError"),undefined);
+  assert.deepEqual(await evaluate('window.capsuleSteps'),{carried:'/item-photos/2016-P02.jpg',released:'/item-photos/2016-P02.jpg'});
+  await waitFor("document.querySelector('#prizeImage img')?.naturalWidth>0");
+  assert.equal(await evaluate("new URL(document.querySelector('#prizeImage img').src).pathname"),'/item-photos/2016-P02.jpg');
+  assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
+  assert.match(await evaluate("document.getElementById('prizeTitle').textContent"),/GRAND PRIZE/);
+  assert.deepEqual(await evaluate('window.calls'),['pos_stock','pos_stock']);
+  await snapshot('grand-prize');
+  await browser.reload();
+  await waitFor("!document.getElementById('result').hidden");
+  assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
+  assert.deepEqual(await evaluate('window.calls'),[]);
+  await click('#next');
+  await waitFor("!document.getElementById('start').disabled");
+  assert.deepEqual(await evaluate('window.calls'),['pos_stock']);
+  await evaluate("window.poolMode='missing';document.getElementById('start').click()");
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Scarf')");
+  assert.equal(await evaluate("document.getElementById('start').disabled"),true);
+  await evaluate("window.poolMode='offline';document.getElementById('refresh').click()");
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Inventory unavailable')");
+  assert.equal(await evaluate("document.getElementById('start').disabled"),true);
+  assert.deepEqual(await evaluate('window.calls'),['pos_stock','pos_stock','pos_stock']);
+  assert.deepEqual(browser.blocked,[]);
+  assert.deepEqual(browser.errors,[]);
+  console.log('Gacha browser passed: demo, responsive layouts, fullscreen, single draw, matching animation, reload, reset, missing stock, offline and read-only RPCs.');
+} finally {
+  await browser?.close();
+  await new Promise(resolve=>server.close(resolve));
+}

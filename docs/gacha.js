@@ -1,0 +1,360 @@
+import {createRpc} from './checkout.js';
+import {itemPhoto} from './item-photos.js?v=3';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js';
+
+const $ = id => document.getElementById(id);
+const config = window.POS_CONFIG ?? {};
+const demo = config.localDemo === true || new URLSearchParams(location.search).get('demo') === '1';
+const rpc = createRpc(config);
+const storageKey = 'gachaAward:' + (demo ? 'demo' : config.supabaseUrl ?? 'unconfigured');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const slots = [
+  [58,[19,33,47,61,75,86]],
+  [69,[10,23,36,49,62,75,89]],
+  [81,[7,19,31,43,55,67,79,91]],
+  [93,[6,17,28,39,50,61,72,83,94]],
+].flatMap(([height,columns],row) => columns.map((left,index) =>
+  [left,height + ((index * 3 + row) % 5) - 2]));
+const demoPhotos = new Map([
+  ['DEMO-S01','2018-S02'], ['DEMO-B01','2018-B01'], ['DEMO-B02','2018-B01a'],
+  ['DEMO-T01','TS-FLAG'], ['DEMO-W01','2017-W01'], ['DEMO-G01','2019-G01'],
+]);
+const catchTiming = {sweep:2300, descend:1350, grip:380, lift:2200, release:770};
+const icons = {
+  grand:'<path fill="#d18b12" d="M4 9h24v20H4z"/><path fill="#ffe082" d="M3 5h26v8H3z"/><path stroke="#a34d2c" stroke-width="3" d="M16 5v24m-12-12h24"/>',
+  scarf:'<path fill="#7850bf" d="m6 4 9 3-3 12 6-3 3-12 7 3-5 21-9 1-3-4-8 2z"/><path stroke="#ffc857" stroke-width="3" d="m5 22 7-2m8 4 5-2"/>',
+  badge:'<circle cx="16" cy="16" r="13" fill="#c82653"/><path fill="#ffe272" d="m16 5 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z"/>',
+  tattoo:'<rect x="5" y="5" width="22" height="22" rx="4" fill="#fff8cb"/><path fill="#d62a57" d="M16 24 8 15c-3-5 4-8 8-3 5-5 11-2 8 3z"/>',
+  wristband:'<ellipse cx="16" cy="16" rx="12" ry="8" fill="none" stroke="#174ba1" stroke-width="6"/><path stroke="#f8d351" stroke-width="3" d="M7 20q8 6 18 0"/>',
+  bag:'<path fill="#137966" d="m8 8 16 0 5 19H3z"/><path fill="none" stroke="#ffe27b" stroke-width="2" d="M11 10q5-10 10 0m-8 4h6"/>',
+};
+let phase = 'loading';
+let visibleItems = [];
+let sound = false;
+let audio;
+
+// The new POS tab inherits the existing same-origin tab session. Sever the opener afterward.
+window.opener = null;
+if (demo) $('posLink').href = './index.html?demo=1';
+$('fullscreen').disabled = !document.fullscreenEnabled;
+
+function setPhase(next, status, error = false) {
+  phase = next;
+  $('glass').dataset.phase = next;
+  $('start').disabled = next !== 'ready';
+  $('start').hidden = next === 'result';
+  $('next').hidden = next !== 'result';
+  $('refresh').disabled = ['loading','rolling','result'].includes(next);
+  $('stockStatus').textContent = status;
+  $('stockStatus').dataset.error = String(error);
+  $('unlock').hidden = demo || next !== 'blocked' || !/unlock shop|shop access expired/i.test(status);
+}
+
+async function readPool() {
+  if (demo) return buildPrizePool(demoProducts);
+  if (!config.supabaseUrl || !config.publishableKey) throw Error('Inventory connection is not configured.');
+  const token = sessionStorage.getItem('posToken');
+  if (!token) throw Error('Unlock Shop POS to load live prizes.');
+  return buildPrizePool(await rpc('pos_stock', {p_token:token}));
+}
+
+function prizePhoto(item) {
+  const photoCode = (demo && demoPhotos.get(item.code)) || item.code;
+  return itemPhoto(photoCode);
+}
+
+function artwork(item) {
+  const url = prizePhoto(item);
+  if (url) {
+    const image = new Image();
+    image.alt = item.name;
+    image.src = url;
+    image.addEventListener('error', () => image.replaceWith(illustration(item.category)), {once:true});
+    return image;
+  }
+  return illustration(item.category);
+}
+
+function illustration(category) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 32 32');
+  svg.setAttribute('aria-hidden','true');
+  svg.innerHTML = icons[category];
+  return svg;
+}
+
+function capsule(item) {
+  const element = document.createElement('div');
+  element.className = 'capsule';
+  if (!item) {
+    element.classList.add('empty-capsule');
+    return element;
+  }
+  element.dataset.code = item.code;
+  element.dataset.category = item.category;
+  element.append(artwork(item));
+  return element;
+}
+
+function renderCapsules(pool, selected) {
+  const categories = [...pool.values()].filter(items=>items.length>0);
+  const items = [];
+  const usedPhotos = new Set();
+  const rounds = Math.max(0,...categories.map(category=>category.length));
+  for (let index=0;index<rounds&&items.length<slots.length;index++) {
+    for (const category of categories) {
+      const item = category[index];
+      if (!item || items.length===slots.length) continue;
+      const key = prizePhoto(item) ?? item.code;
+      if (usedPhotos.has(key)) continue;
+      usedPhotos.add(key);
+      items.push(item);
+    }
+  }
+  // Keep the board in place when the winner is already visible.
+  if (selected && !items.some(item=>item.code===selected.code)) {
+    const sharedPhoto=items.findIndex(item=>prizePhoto(item)&&prizePhoto(item)===prizePhoto(selected));
+    if (sharedPhoto!==-1) items[sharedPhoto]=selected;
+    else if (items.length<slots.length) items.push(selected);
+    else items[Math.floor(slots.length/2)]=selected;
+  }
+  visibleItems = categories.length ? Array(slots.length).fill(null) : [];
+  for (const [index,item] of items.entries()) {
+    const slot = items.length===1 ? 4 : Math.round(index*(slots.length-1)/(items.length-1));
+    visibleItems[slot] = item;
+  }
+  $('capsules').replaceChildren(...visibleItems.map((item,index) => {
+    const element = capsule(item);
+    if (!item) element.dataset.category = prizes[index%prizes.length].id;
+    const [x,y] = slots[index];
+    Object.assign(element.style,{left:x+'%',top:y+'%'});
+    element.style.setProperty('--delay', -index/4+'s');
+    return element;
+  }));
+}
+
+function loadCabinetDecals() {
+  for (const holder of document.querySelectorAll('[data-decal]')) {
+    const image=new Image();
+    image.alt='';
+    image.decoding='async';
+    image.onload=()=>{
+      holder.append(image);
+      holder.hidden=false;
+    };
+    image.src='./assets/gacha/'+holder.dataset.decal+'.png';
+  }
+}
+
+function poolReady(pool) {
+  const missing = missingPrizes(pool);
+  if (missing.length) {
+    setPhase('blocked','Paused. Missing prizes: '+missing.join(', ')+'.',true);
+    return false;
+  }
+  return true;
+}
+
+async function refresh() {
+  setPhase('loading','Checking prize pool…');
+  try {
+    const pool = await readPool();
+    renderCapsules(pool);
+    if (poolReady(pool)) setPhase('ready',demo ? 'Demo mode' : 'Ready');
+  } catch (error) {
+    $('capsules').replaceChildren();
+    setPhase('blocked','Inventory unavailable. '+error.message,true);
+  }
+}
+
+function tones(notes) {
+  if (!sound || !audio || audio.state !== 'running') return;
+  notes.forEach((frequency,index) => {
+    const oscillator=audio.createOscillator();
+    const gain=audio.createGain();
+    const time=audio.currentTime+index*.095;
+    oscillator.type='triangle';
+    oscillator.frequency.value=frequency;
+    gain.gain.setValueAtTime(.075,time);
+    gain.gain.exponentialRampToValueAtTime(.001,time+.19);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(time);
+    oscillator.stop(time+.2);
+  });
+}
+
+async function moveClaw(points, duration) {
+  const frames = points.map(([x,y]) => ({left:x+'%',top:y+'%'}));
+  const claw = $('claw');
+  const motion = claw.animate(frames,{duration:reducedMotion.matches?1:duration,easing:'ease-in-out',fill:'forwards'});
+  await motion.finished;
+  Object.assign(claw.style,frames.at(-1));
+  motion.cancel();
+}
+
+async function catchCapsule(selected) {
+  const index = visibleItems.findIndex(item => item?.code === selected.code);
+  const [x,y] = slots[index];
+  const target = $('capsules').children[index];
+  const claw = $('claw');
+  claw.dataset.target = selected.code;
+  await moveClaw([[50,17],[18,17],[83,17],[x,17]],catchTiming.sweep);
+  claw.classList.add('open');
+  target.classList.add('target');
+  const width = target.offsetWidth;
+  const grabHeight = y - 100 * (claw.offsetHeight / 2 + width * .34) / $('glass').clientHeight;
+  await moveClaw([[x,17],[x,grabHeight]],catchTiming.descend);
+  claw.classList.remove('open');
+  tones([330,523]);
+  if (!reducedMotion.matches) {
+    await target.animate([
+      {transform:'translate(-50%,-50%) scale(1)'},
+      {transform:'translate(-50%,-50%) scale(1.13)'},
+      {transform:'translate(-50%,-50%) scale(1)'},
+    ],{duration:catchTiming.grip}).finished;
+  }
+  target.classList.remove('target');
+  target.style.setProperty('--capture-width',width+'px');
+  $('carried').append(target);
+  await moveClaw([[x,grabHeight],[x,19],[50,19],[50,39]],catchTiming.lift);
+  await releaseCapsule(target);
+}
+
+async function releaseCapsule(target) {
+  const glass = $('glass');
+  const claw = $('claw');
+  const start = target.getBoundingClientRect();
+  const stage = glass.getBoundingClientRect();
+  const x = start.left + start.width / 2 - stage.left - glass.clientLeft;
+  const y = start.top + start.height / 2 - stage.top - glass.clientTop;
+  claw.classList.add('open');
+  target.classList.add('released');
+  Object.assign(target.style,{left:x+'px',top:y+'px',width:start.width+'px'});
+  glass.append(target);
+  try {
+    await target.animate([
+      {left:x+'px',top:y+'px',transform:'translate(-50%,-50%) scale(1)'},
+      {left:'50%',top:'56%',transform:'translate(-50%,-50%) scale(1.45) rotate(12deg)',offset:.72},
+      {left:'50%',top:'51%',transform:'translate(-50%,-50%) scale(1.7)'},
+    ],{duration:reducedMotion.matches?1:catchTiming.release,easing:'ease-out',fill:'forwards'}).finished;
+  } finally {
+    target.remove();
+  }
+}
+
+function celebrate(category) {
+  if (reducedMotion.matches) return;
+  const count=category==='grand'?56:category==='scarf'?40:26;
+  $('confetti').replaceChildren(...Array.from({length:count},(_,index)=>{
+    const piece=document.createElement('span');
+    const angle=index*(Math.PI*2/count);
+    piece.style.setProperty('--x',Math.cos(angle)*(100+(index%7)*32)+'px');
+    piece.style.setProperty('--y',Math.sin(angle)*(80+(index%5)*22)+'px');
+    piece.style.setProperty('--spin',index*43+'deg');
+    piece.style.setProperty('--color',(category==='grand'?['#ffce51','#ff9d26','#fff1ac']:['#ffce51','#ff83ac','#65e7ff','#c49bff'])[index%(category==='grand'?3:4)]);
+    piece.style.setProperty('--life',category==='grand'?'2.8s':category==='scarf'?'2.1s':'1.45s');
+    return piece;
+  }));
+}
+
+function reveal(item, animate = true) {
+  const category=prizes.find(prize=>prize.id===item.category);
+  $('result').dataset.category=category.id;
+  $('result').dataset.code=item.code;
+  $('result').classList.toggle('celebrating',animate);
+  $('prizeTitle').textContent=category.id==='grand'?'GRAND PRIZE':category.id==='scarf'?'SECOND GRAND PRIZE':'Congratulations!';
+  $('prizeImage').replaceChildren(artwork(item));
+  $('prizeName').textContent=item.name;
+  $('prizeCode').textContent=item.code;
+  $('prizeCategory').textContent=category.label;
+  $('result').hidden=false;
+  $('carried').replaceChildren();
+  setPhase('result',demo?'Demo mode':'');
+  if (animate) {
+    if (!reducedMotion.matches) {
+      $('prizeImage').animate([
+        {transform:'scale(.24)',opacity:0},
+        {transform:'scale(1.12)',opacity:1,offset:.68},
+        {transform:'scale(1)',opacity:1},
+      ],{duration:category.id==='grand'?1250:category.id==='scarf'?900:620});
+    }
+    celebrate(category.id);
+    tones(category.id==='grand'?[523,659,784,1047,1319]:category.id==='scarf'?[523,659,784,1047]:[659,784,1047]);
+  }
+  $('next').focus();
+}
+
+async function start() {
+  if (phase !== 'ready') return;
+  setPhase('rolling','Checking stock for this roll…');
+  if (sound) audio?.resume().catch(()=>{});
+  let selected;
+  try {
+    const pool = await readPool();
+    if (!poolReady(pool)) {renderCapsules(pool);return;}
+    const award = drawPrize(pool);
+    sessionStorage.setItem(storageKey,JSON.stringify(award));
+    selected = award;
+    renderCapsules(pool,selected);
+    setPhase('rolling','');
+    tones([392,494,587]);
+    await catchCapsule(selected);
+  } catch (error) {
+    if (!selected) {
+      setPhase('blocked','Roll paused. '+error.message,true);
+      return;
+    }
+    $('glass').dataset.animationError=error.message;
+  }
+  reveal(selected);
+}
+
+$('start').onclick = start;
+$('refresh').onclick = () => {if (phase==='ready'||phase==='blocked') refresh();};
+$('next').onclick = async () => {
+  if (phase !== 'result') return;
+  try {sessionStorage.removeItem(storageKey);}
+  catch {$('stockStatus').textContent='Could not clear the current prize. Keep this result for the cashier.';return;}
+  $('result').hidden=true;
+  $('confetti').replaceChildren();
+  for (const animation of $('claw').getAnimations()) animation.cancel();
+  Object.assign($('claw').style,{left:'',top:''});
+  delete $('claw').dataset.target;
+  $('claw').classList.remove('open');
+  await refresh();
+  if (phase==='ready') $('start').focus();
+};
+$('sound').onclick = async () => {
+  if (!sound) {
+    try {
+      audio ??= new AudioContext();
+      await audio.resume();
+      sound=true;
+    } catch {$('sound').textContent='Sound unavailable';return;}
+  } else sound=false;
+  $('sound').textContent=sound?'Sound on':'Sound off';
+  $('sound').setAttribute('aria-pressed',String(sound));
+};
+$('fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await $('arcade').requestFullscreen();
+  } catch {$('fullscreen').textContent='Fullscreen unavailable';}
+};
+document.addEventListener('fullscreenchange',()=>{
+  const active=Boolean(document.fullscreenElement);
+  $('fullscreen').textContent=active?'Exit fullscreen':'Fullscreen';
+  $('fullscreen').setAttribute('aria-pressed',String(active));
+});
+
+try {
+  loadCabinetDecals();
+  const saved=JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+  if (saved) {
+    if (!prizes.some(prize=>prize.id===saved.category)||typeof saved.code!=='string'||typeof saved.name!=='string') throw Error();
+    reveal(saved,false);
+  } else refresh();
+} catch {
+  setPhase('blocked','Saved prize data is unavailable. Ask the operator to check the last award.',true);
+  $('refresh').disabled=true;
+}

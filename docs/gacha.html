@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081b4e">
+  <title>Gacha Machine · Carnival Shop</title>
+  <link rel="stylesheet" href="./gacha.css">
+</head>
+<body>
+  <main class="arcade" id="arcade">
+    <header class="bar">
+      <a id="posLink" href="./index.html">‹ Shop POS</a>
+      <div class="controls">
+        <button id="refresh" type="button">Refresh stock</button>
+        <button id="sound" type="button" aria-pressed="false">Sound off</button>
+        <button id="fullscreen" type="button" aria-pressed="false">Fullscreen</button>
+      </div>
+    </header>
+    <section class="machine" aria-labelledby="machineTitle">
+      <header class="marquee">
+        <svg class="bell" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M10 34c4-3 4-8 4-15a10 10 0 0 1 20 0c0 7 0 12 4 15z" fill="#ffd65d" stroke="#924a09" stroke-width="3"/>
+          <circle cx="24" cy="37" r="4" fill="#ffa634"/><path d="M19 15q1-4 5-4" fill="none" stroke="#fff3ab" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <div><p>CARNIVAL SHOP</p><h1 id="machineTitle">Gacha Claw</h1></div>
+        <div class="hero-decal" data-decal="doraemon" aria-hidden="true" hidden></div>
+        <div class="price"><strong>RM5</strong><span>PER ROLL</span></div>
+      </header>
+      <div class="glass" id="glass" data-phase="loading">
+        <div class="rail" aria-hidden="true"></div>
+        <div class="portal" aria-hidden="true"></div>
+        <div class="side-decals" aria-hidden="true">
+          <span data-decal="shizuka" hidden></span>
+          <span data-decal="gian" hidden></span>
+          <span data-decal="suneo" hidden></span>
+          <span data-decal="dorami" hidden></span>
+        </div>
+        <div id="capsules" class="capsules" aria-hidden="true"></div>
+        <div id="claw" class="claw" aria-hidden="true">
+          <div class="cable"></div>
+          <div class="claw-hub"></div>
+          <div class="jaw left"></div><div class="jaw right"></div>
+          <div id="carried"></div>
+        </div>
+        <div class="pocket" aria-hidden="true"></div>
+        <div id="confetti" class="confetti" aria-hidden="true"></div>
+        <section class="result" id="result" aria-live="polite" hidden>
+          <h2 id="prizeTitle"></h2>
+          <div class="reveal-capsule"><div id="prizeImage" class="prize-image"></div><div class="shell top-shell"></div><div class="shell lower-shell"></div></div>
+          <strong id="prizeName"></strong>
+          <p><code id="prizeCode"></code> <span id="prizeCategory"></span></p>
+        </section>
+      </div>
+      <div class="cast-decal" data-decal="scout-group" aria-hidden="true" hidden></div>
+      <div class="deck">
+        <p id="stockStatus" class="stock-status" role="status">Checking prize pool…</p>
+        <a id="unlock" href="./index.html?open=gacha" hidden>Unlock Shop POS</a>
+        <button class="start" type="button" id="start" disabled>START</button>
+        <button class="start next" type="button" id="next" hidden>Next Customer</button>
+      </div>
+    </section>
+  </main>
+  <script src="./config.js"></script>
+  <script type="module" src="./gacha.js"></script>
+</body>
+</html>

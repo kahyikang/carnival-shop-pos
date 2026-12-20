@@ -7,6 +7,7 @@ const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
 const config=forceDemo?{}:window.POS_CONFIG||{}, online=Boolean(config.supabaseUrl&&config.publishableKey);
 $('adminLink').href=online?'./admin.html':'./admin.html?demo=1';
+if(forceDemo)$('gachaLink').href='./gacha.html?demo=1';
 let token=online?sessionStorage.getItem('posToken')||'':'', products=[], sales=[], cart=new Map(), promotionSelection=new PromotionSelection(), busy=false, editProduct=null, checkoutMessage='';
 const demo=[
  {code:'DEMO-B01',name:'Sample badge',category:'Badges',collection:'Demo',price_cents:600,cost_cents:400,stock:120,opening_stock:120},
@@ -160,7 +161,7 @@ $('stockCsv').onclick=()=>csv('carnival-stock.csv',[['Code','Item','Category','O
 $('salesCsv').onclick=()=>csv('carnival-sales.csv',[['Transaction','Time','Camp day','Cashier','Payment','Promotion','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM'],...sales.flatMap(s=>s.lines.map((l,i)=>[s.id,s.created_at,s.camp_day,s.cashier,s.payment,s.promotion,s.status,i===0?s.subtotal_cents/100:'',i===0?s.discount_cents/100:'',i===0?s.total_cents/100:'',l.code,l.name,l.quantity,l.price_cents/100]))]);
 document.querySelector('.tabs').onclick=async e=>{let b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));for(let id of ['checkout','inventory','sales','reports'])$(id).classList.toggle('hidden',id!==b.dataset.tab);if(b.dataset.tab==='sales'||b.dataset.tab==='reports')await loadSales();if(b.dataset.tab==='inventory')await refreshStock(true)};
 $('refreshReports').onclick=async()=>{await refreshStock(true);await loadSales()};
-$('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
+$('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';if(online&&new URLSearchParams(location.search).get('open')==='gacha'){location.replace('./gacha.html');return;}showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
 $('logout').onclick=async()=>{try{await rpc('pos_logout',{p_token:token})}finally{lock()}};
 if(online&&!token)lock();else{showApp();await refreshStock(true);await loadSales();}
 window.addEventListener('focus',syncCampDay);

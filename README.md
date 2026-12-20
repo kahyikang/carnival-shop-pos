@@ -15,7 +15,7 @@ A responsive, dependency-free browser point-of-sale app for the four-day camp. I
 - The dedicated Admin page manages merchandise, activation, stock and promotion eligibility after the separately approved Admin migration. Existing item codes and opening stock stay fixed; all mutations are validated by database RPCs.
 - The promotion dropdown selects and applies the best eligible promotion by default. Cashiers can choose another eligible promotion or No promotion. Manual choices stay selected while eligible. Choose Use best eligible promotion to resume automatic selection.
 - Payment is recorded, **not collected or verified by the app**. Cash, DuitNow QR, Bank Transfer.
-- Gacha mode records prizes already awarded; it does not generate prizes. The agreed distribution is 68.5% badge, 10% tattoo, 10% wristband, 10% bag, 1% scarf, 0.5% set. No gacha stacking.
+- The cashier Gacha mode records prizes already awarded. The separate **Gacha Machine** draws a prize, then the cashier records the RM5 sale and awarded item in POS.
 - Requires internet for live checkout. If checkout response is interrupted or unreadable, keep the pending order and retry the same transaction ID; do not charge again. Pending requests are saved in browser local storage before being sent, including the saved basket and total. Do not clear browser data or switch browsers/URLs while a checkout is uncertain.
 - Demo mode uses fictional data and device-local session storage; it is NOT shared and must not be used for actual sales.
 
@@ -30,6 +30,16 @@ npm run start:demo
 Then open http://127.0.0.1:8000. The demo server replaces the served configuration with an empty configuration without editing `docs/config.js`, so it cannot contact the live inventory database. It has no shop PIN and uses fictional stock. The preview serves only `docs/` and listens on this computer's loopback interface. Stop it with Ctrl+C. If port 8000 is already in use, stop the previous preview first.
 
 On Windows PowerShell, if scripts are disabled, use `npm.cmd test` and `npm.cmd run start:demo`. No execution-policy changes are needed. `npm start` serves the unchanged configuration in `docs/config.js`; that may connect to the live database and must not be used for test sales. `?demo=1` also explicitly selects fictional demo data.
+
+### Preview the Gacha Machine
+
+Run `npm.cmd run start:demo` and open http://127.0.0.1:8000/gacha.html. The demo has fictional stock for all six prize categories.
+
+In the live POS, open the shop and choose **Gacha Machine**. It opens on the same site and uses the existing shop session to read stock. A direct visit without an active session offers a link to unlock the shop first. The game uses stock reads only. The cashier uses the existing Gacha mode to record the awarded code and the RM5 sale separately.
+
+Category odds are 0.5% complete badge set, 1% scarf, 68.5% badge, and 10% each tattoo sticker, wristband and bag. Eligible RM30 complete sets without a folder or poster are identified by approved item code and must be in the Sets category. Scarves can participate at any confirmed price. Ordinary prizes must cost RM6. The machine pauses when stock cannot be read or any of the six pools is empty.
+
+Local browser checks cover the responsive machine, fullscreen, stock failures, prize reveal, keeping the same prize after reload, and use of the stock-reading RPC only.
 
 For a database-backed Admin and cashier preview with fictional inventory:
 

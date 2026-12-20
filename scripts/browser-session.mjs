@@ -38,15 +38,17 @@ export async function createBrowserSession({base,artifacts}){
     });
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
     await send('Runtime.enable',{},sessionId);await send('Page.enable',{},sessionId);await send('Fetch.enable',{patterns:[{urlPattern:'*'}]},sessionId);
-    const evaluate=async expression=>{const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));return result.result.value;};
-    const waitFor=async expression=>{
-      for(let i=0;i<150;i++){if(await evaluate(expression))return;await new Promise(resolve=>setTimeout(resolve,50));}
+    const evaluate=async (expression,userGesture=false)=>{const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture},sessionId);if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));return result.result.value;};
+    const waitFor=async (expression,timeoutMs=7500)=>{
+      const deadline=Date.now()+timeoutMs;
+      do {if(await evaluate(expression))return;await new Promise(resolve=>setTimeout(resolve,50));} while(Date.now()<deadline);
       throw Error('Condition not met: '+expression+'\n'+await evaluate('document.body.innerText.slice(0,2500)'));
     };
     const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
     const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<641},sessionId);await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');};
     const noOverflow=async context=>{const size=await evaluate('({viewport:innerWidth,width:document.documentElement.scrollWidth})');assert.ok(size.width<=size.viewport,'Overflow: '+context+' '+JSON.stringify(size));};
     const snapshot=async name=>{const {data}=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true},sessionId);await writeFile(join(artifacts,name+'.png'),Buffer.from(data,'base64'));};
-    return {evaluate,waitFor,click,viewport,noOverflow,snapshot,errors,blocked,close,navigate:path=>send('Page.navigate',{url:base+path},sessionId),reload:()=>send('Page.reload',{},sessionId),init:source=>send('Page.addScriptToEvaluateOnNewDocument',{source},sessionId)};
+    const media = features => send('Emulation.setEmulatedMedia',{features},sessionId);
+    return {evaluate,waitFor,click,viewport,noOverflow,snapshot,media,errors,blocked,close,navigate:path=>send('Page.navigate',{url:base+path},sessionId),reload:()=>send('Page.reload',{},sessionId),init:source=>send('Page.addScriptToEvaluateOnNewDocument',{source},sessionId)};
   }catch(error){await close();throw error;}
 }

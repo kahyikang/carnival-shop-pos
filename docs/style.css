@@ -13,3 +13,5 @@
 .order-item > div { min-width: 0; }
 .order-photo { width: 42px; height: 42px; flex: none; }
 .photo-missing { display: grid; place-items: center; background: var(--bg); color: var(--muted); font-weight: normal; font-size: 13px; }
+.tabs #gachaLink{display:inline-flex;align-items:center;padding:0 12px;color:var(--ink);font-size:.9rem;font-weight:750;white-space:nowrap;text-decoration:none}
+.tabs #gachaLink:hover,.tabs #gachaLink:focus-visible{text-decoration:underline}
