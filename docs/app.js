@@ -1,6 +1,6 @@
-import {money} from './pricing.js?v=scarf-35-50';
+import {money} from './pricing.js?v=mix-single-tier';
 import {itemPhoto} from './item-photos.js?v=3';
-import {PromotionSelection} from './promotions.js?v=scarf-35-50';
+import {PromotionSelection} from './promotions.js?v=mix-single-tier';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 import {campDayFor} from './camp-day.js';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

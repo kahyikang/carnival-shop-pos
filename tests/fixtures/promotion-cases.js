@@ -4,7 +4,7 @@ const line=(qty,{price=600,category='Badges',cost=400,flash=null,buy5=false,code
 const example=(name,promotion,lines,discount)=>({name,promotion,lines,discount});
 
 export const promotionCases=[
-  ...[[1,0],[2,0],[3,100],[4,100],[5,300],[6,300],[8,400],[10,1000],[13,1100],[15,1300],[20,2000]]
+  ...[[1,0],[2,0],[3,100],[4,100],[5,300],[6,300],[8,300],[9,300],[10,1000],[13,1000],[15,1000],[20,1000]]
     .map(([qty,discount])=>example('mix quantity '+qty,'mix',[line(qty)],discount)),
   example('mix spans merchandise categories and product codes','mix',[
     line(1),line(1,{category:'Bags',code:'TEST-B'}),line(1,{category:'Wristbands',code:'TEST-C'}),

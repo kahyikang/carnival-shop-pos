@@ -137,11 +137,11 @@ try{
   await click('[data-code="DEMO-B01"]');
   assert.equal(await evaluate("document.getElementById('complete').disabled"),false);
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM45.00');
   await evaluate("document.getElementById('promo').value='auto';document.getElementById('promo').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.getElementById('promo').value"),'mix');
   assert.match(await evaluate("document.getElementById('promo').selectedOptions[0].textContent"),/Auto/);
-  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM44.00');
+  assert.equal(await evaluate("document.getElementById('total').textContent"),'RM45.00');
   await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length"),1);
@@ -227,7 +227,7 @@ try{
   assert.equal(salesExport.rows.length,5);
   assert.equal(new Set(salesExport.rows.map(row=>row.Transaction)).size,4);
   assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled').length,1);
-  assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled')[0]['Total RM'],'44');
+  assert.equal(salesExport.rows.filter(row=>row.Status==='cancelled')[0]['Total RM'],'45');
   const completed=salesExport.rows.filter(row=>row.Status==='completed');
   assert.equal(completed.reduce((sum,row)=>sum+Number(row['Total RM']),0),62);
   assert.equal(completed.reduce((sum,row)=>sum+Number(row['Discount RM']),0),7);

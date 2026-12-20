@@ -59,3 +59,17 @@ select 4000 - pos_private.bundle(2, 'scarf') as two_scarves_sen,
 ```
 
 Expect `3500` and `5000`. Use the migration file for the live update. Fresh local databases already have the new calculation in `db/schema.sql`.
+
+## Mix & Match single tier
+
+Apply `003_mix_match_single_tier.sql` after migration 002. Each order receives at most one Mix & Match tier. Existing sales keep their recorded totals. Pause checkout for the SQL and matching frontend release so both use the same calculation.
+
+Verify with this read-only query:
+
+```sql
+select qty, qty * 600 - pos_private.bundle(qty, 'mix') as payable_sen
+from (values (3), (5), (8), (9), (10), (20)) as basket(qty)
+order by qty;
+```
+
+Expect `1700`, `2700`, `4500`, `5100`, `5000`, and `11000` respectively.

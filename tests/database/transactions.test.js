@@ -74,6 +74,22 @@ test('existing SQL functions with isolated fictional inventory', {timeout:60000}
     assert.equal(await stock(code),4);
   });
 
+  await t.test('single-tier Mix & Match applies to new sales and preserves completed retries',async()=>{
+    // Migration 002 above installed the previous repeatable Mix & Match calculation.
+    const code=await product({stock:30});
+    const oldQuote=request([{code,qty:8}],4400,{p_promotion:'mix'});
+    const recorded=await checkout(cashierA,tokenA,oldQuote);
+    const migration=await readFile(new URL('../../db/migrations/003_mix_match_single_tier.sql',import.meta.url),'utf8');
+    await admin.query(migration);
+    await admin.query(migration);
+    assert.deepEqual(await checkout(cashierA,tokenA,oldQuote),recorded);
+    await assert.rejects(checkout(cashierA,tokenA,{...oldQuote,p_id:crypto.randomUUID()}),/Price or promotion changed/);
+    assert.equal(await stock(code),22);
+    const corrected=request([{code,qty:8}],4500,{p_promotion:'mix'});
+    assert.equal((await checkout(cashierA,tokenA,corrected)).total_cents,4500);
+    assert.equal(await stock(code),14);
+  });
+
   await t.test('two cashiers competing for the last unit produce one sale',async()=>{
     const code=await product({stock:1}),a=request([{code,qty:1}],600),b=request([{code,qty:1}],600);
     const results=await Promise.allSettled([checkout(cashierA,tokenA,a),checkout(cashierB,tokenB,b)]);

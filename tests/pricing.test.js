@@ -1,8 +1,12 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {options,bundleDiscount} from '../docs/pricing.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {options} from '../docs/pricing.js';
 const l=(q,price=600,cat='Badges',extra={})=>({qty:q,price_cents:price,category:cat,...extra});
 const d=(lines,id)=>options(lines).find(x=>x.id===id)?.discount||0;
 test('mix & match uses all RM6 merchandise',()=>assert.equal(d([l(3),l(2,600,'Bags')],'mix'),300));
-test('repeatable tiers optimize savings',()=>{assert.equal(bundleDiscount(10,[[3,100],[5,300],[10,1000]]),1000);assert.equal(d([l(8)],'mix'),400);assert.equal(d([l(6)],'mix'),300)});
+test('Mix & Match uses the best qualifying tier once',()=>{
+  for(const [qty,total] of [[8,4500],[9,5100],[10,5000],[20,11000]]){
+    assert.equal(qty*600-d([l(qty)],'mix'),total);
+  }
+});
 test('scarf only',()=>{assert.equal(d([l(3,2000,'Scarves'),l(2,2000,'T-shirts')],'scarf'),1000)});
 test('bulk strictly above RM250',()=>{assert.equal(d([l(25,1000)],'bulk'),0);assert.equal(d([l(42)],'bulk'),1260)});
 test('flash floor and approved product',()=>{assert.equal(d([l(2,600,'Badges',{cost_cents:480,flash_price_cents:500})],'flash'),200);assert.equal(d([l(2,600,'Badges',{cost_cents:595,flash_price_cents:500})],'flash'),0)});
