@@ -285,7 +285,7 @@ try{
   await evaluate("document.getElementById('historyDay').value='2';document.getElementById('historyDay').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
   const salesExport=await download('#salesCsv','carnival-sales.csv');
-  assert.deepEqual(salesExport.headers,['Transaction','Time','Camp day','Cashier','Payment','Promotion','Promotion 2','Promotion 3','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
+  assert.deepEqual(salesExport.headers,['Transaction','Time','Order date','Camp day','Cashier','Payment','Promotion','Promotion 2','Promotion 3','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
   assert.equal(salesExport.rows.length,6);
   assert.equal(new Set(salesExport.rows.map(row=>row.Transaction)).size,4);
   const cancelled=salesExport.rows.filter(row=>row.Status==='cancelled');
@@ -343,10 +343,10 @@ try{
           if(window.mockSalesOffline)return Response.json({message:'Fictional sales connection failed'},{status:503});
           return Response.json(JSON.parse(sessionStorage.getItem('mockSales')||'[]'));
         }
-        if(name==='pos_checkout'){
+        if(name==='pos_checkout_dated'){
           const sales=JSON.parse(sessionStorage.getItem('mockSales')||'[]');
           let sale=sales.find(s=>s.id===args.p_id);
-          if(!sale){sale={id:args.p_id,total_cents:args.p_expected_total,status:'completed',camp_day:args.p_day,cashier:args.p_cashier,payment:args.p_payment,promotion:args.p_promotion,subtotal_cents:600,discount_cents:0,created_at:new Date().toISOString(),lines:[{code:'2018-F02a',name:'Fictional browser set',quantity:1,price_cents:600}]};sales.push(sale);sessionStorage.setItem('mockSales',JSON.stringify(sales));}
+          if(!sale){sale={id:args.p_id,total_cents:args.p_expected_total,status:'completed',camp_day:args.p_day,order_date:args.p_order_date,cashier:args.p_cashier,payment:args.p_payment,promotion:args.p_promotion,subtotal_cents:600,discount_cents:0,created_at:new Date().toISOString(),lines:[{code:'2018-F02a',name:'Fictional browser set',quantity:1,price_cents:600}]};sales.push(sale);sessionStorage.setItem('mockSales',JSON.stringify(sales));}
           sessionStorage.setItem('mockRequests',JSON.stringify([...JSON.parse(sessionStorage.getItem('mockRequests')||'[]'),args.p_id]));
           if(!sessionStorage.getItem('mockLost')){sessionStorage.setItem('mockLost','yes');return new Response('<html>unreadable</html>');}
           return Response.json({id:sale.id,total_cents:sale.total_cents,status:sale.status});
@@ -361,7 +361,7 @@ try{
   assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-22',disabled:false});
   await evaluate("window.testDate='2026-12-22T16:00:00Z';window.dispatchEvent(new Event('focus'))");
   assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-23',disabled:false});
-  await evaluate("document.getElementById('orderDate').value='2026-12-25';document.getElementById('orderDate').dispatchEvent(new Event('change'))");
+  await evaluate("document.getElementById('orderDate').value='2027-01-15';document.getElementById('orderDate').dispatchEvent(new Event('change'))");
   await evaluate("document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
   await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
@@ -375,12 +375,12 @@ try{
   await send('Page.reload',{},sessionId);
   await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
-  assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-25',disabled:true});
+  assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2027-01-15',disabled:true});
   await click('#complete');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))"),[id,id]);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).length"),1);
-  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales'))[0].camp_day"),3);
+  assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).map(s=>[s.camp_day,s.order_date])"),[[0,'2027-01-15']]);
   assert.equal(await evaluate("document.getElementById('orderDate').value"),'2026-12-24');
   checks.push('order date follows Malaysian midnight, accepts a manual date and retains it for pending sales');
   checks.push('unreadable online response, frozen saved basket, page reload, same-ID recovery');
@@ -401,6 +401,7 @@ try{
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
   await evaluate('window.mockSalesOffline=false');
   const latestExport=await download('#salesCsv','carnival-sales.csv');
+  assert.ok(latestExport.rows.every(row=>row['Order date']==='2027-01-15'&&row['Camp day']===''));
   assert.deepEqual(latestExport.rows.map(row=>[row.Transaction,row.Status]),[
     ['fictional-second-counter','completed'],[id,'cancelled'],
   ]);

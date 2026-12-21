@@ -205,3 +205,17 @@ To roll back the frontend, republish the previous release. If a database rollbac
 [Migration 012](012_edit_merchandise_stock.sql) follows migration 010 and enables an absolute stock quantity in the Admin edit request. Product edits and their stock changes commit together. Checkout can invalidate a stale edit, retries keep the original request ID, and the existing movement and audit history record the difference. Imported opening stock stays unchanged.
 
 After approval, save the current Admin mutation definition with `pg_get_functiondef`, then run the full migration and publish the matching frontend. To roll back with approval, restore that saved function and the previous frontend. Keep all stock adjustments and audit records.
+
+## Order dates outside the camp
+
+[Migration 013](013_order_dates.sql) records the selected order date separately from the transaction timestamp. Dates from 23 through 26 December 2026 retain their existing camp-day numbers. Other dates appear under **Outside camp dates** in Sales history and use the `CS-00` sequence. Pending requests from prior releases can still use the original checkout RPC.
+
+After approval, pause checkout, resolve uncertain transactions, and run the full migration before publishing the matching frontend. Verify the dated RPC without creating a live sale:
+
+```sql
+select to_regprocedure(
+  'public.pos_checkout_dated(text,uuid,integer,text,text,text,jsonb,integer,date)'
+) is not null as dated_checkout_enabled;
+```
+
+If the frontend needs to be reverted, switch to the previous frontend only after resolving dated pending checkouts. Keep the date column, dated RPC and saved transactions.

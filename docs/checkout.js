@@ -21,7 +21,7 @@ export function createRpc(config, {fetchImpl = globalThis.fetch, timeoutMs = 150
       catch { throw new RpcError('The database response could not be read.'); }
       if (!response.ok || result?.error) {
         const message = result?.error || result?.message || 'Database request failed.';
-        const error = new RpcError(message, {rejected:name === 'pos_checkout' && response.status === 400 &&
+        const error = new RpcError(message, {rejected:['pos_checkout','pos_checkout_dated'].includes(name) && response.status === 400 &&
           result?.code === 'P0001' && rejection.test(message)});
         if(['pos_admin_mutate','pos_admin_request'].includes(name) && result?.status === 'rejected') error.result = result;
         throw error;

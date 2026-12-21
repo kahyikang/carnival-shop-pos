@@ -8,6 +8,7 @@ import EmbeddedPostgres from 'embedded-postgres';
 export const rpcDefinitions={
   pos_login:[['p_pin','text']],pos_logout:[['p_token','text']],pos_stock:[['p_token','text']],pos_sales:[['p_token','text']],
   pos_checkout:[['p_token','text'],['p_id','uuid'],['p_day','integer'],['p_cashier','text'],['p_payment','text'],['p_promotion','text'],['p_items','jsonb'],['p_expected_total','integer']],
+  pos_checkout_dated:[['p_token','text'],['p_id','uuid'],['p_day','integer'],['p_cashier','text'],['p_payment','text'],['p_promotion','text'],['p_items','jsonb'],['p_expected_total','integer'],['p_order_date','date']],
   pos_cancel:[['p_token','text'],['p_admin','text'],['p_id','uuid'],['p_reason','text']],
   pos_adjust:[['p_token','text'],['p_admin','text'],['p_code','text'],['p_stock','integer'],['p_price','integer'],['p_cost','integer'],['p_pending','boolean'],['p_flash','integer'],['p_buy5','boolean'],['p_reason','text'],['p_expected_stock','integer']],
   pos_admin_login:[['p_token','text'],['p_admin','text'],['p_label','text']],
@@ -64,6 +65,7 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
       await owner.query(await readFile(new URL('../db/migrations/009_per_item_buy_free.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/010_merchandise_photos.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/012_edit_merchandise_stock.sql',import.meta.url),'utf8'));
+      await owner.query(await readFile(new URL('../db/migrations/013_order_dates.sql',import.meta.url),'utf8'));
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

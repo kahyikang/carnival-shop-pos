@@ -323,5 +323,17 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.deepEqual(movement.rows,[{delta:-7}]);
     const stale=await db.rpc('pos_admin_mutate',{...editStock,p_id:crypto.randomUUID(),p_data:{stock:12}});
     assert.match(stale.error,/Product changed/);
+
+    const dateMigration=await readFile(new URL('../../db/migrations/013_order_dates.sql',import.meta.url),'utf8');
+    await owner.query(dateMigration);await owner.query(dateMigration);
+    const offCamp=request({p_token:shopToken,p_day:0,p_order_date:'2027-01-15',
+      p_items:[{code:'2026-B01',qty:1}],p_expected_total:700});
+    await assert.rejects(db.rpc('pos_checkout_dated',{...offCamp,p_day:1}),/Invalid sale fields/);
+    const dated=await db.rpc('pos_checkout_dated',offCamp);
+    assert.deepEqual(await db.rpc('pos_checkout_dated',offCamp),dated);
+    await assert.rejects(db.rpc('pos_checkout_dated',{...offCamp,p_order_date:'2027-01-16'}),/different cart/);
+    const datedRecord=(await db.rpc('pos_sales',{p_token:shopToken})).find(sale=>sale.id===offCamp.p_id);
+    assert.deepEqual([datedRecord.camp_day,datedRecord.order_date],[0,'2027-01-15']);
+    assert.equal((await db.rpc('pos_checkout',{...historic,p_token:shopToken})).id,historic.p_id);
   });
 });
