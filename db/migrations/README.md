@@ -199,3 +199,9 @@ order by code;
 ```
 
 To roll back the frontend, republish the previous release. If a database rollback is separately approved, restore the saved Admin function definition. Keep the photo table and any inventory records already created.
+
+## Stock quantity in Edit merchandise
+
+[Migration 012](012_edit_merchandise_stock.sql) follows migration 010 and enables an absolute stock quantity in the Admin edit request. Product edits and their stock changes commit together. Checkout can invalidate a stale edit, retries keep the original request ID, and the existing movement and audit history record the difference. Imported opening stock stays unchanged.
+
+After approval, save the current Admin mutation definition with `pg_get_functiondef`, then run the full migration and publish the matching frontend. To roll back with approval, restore that saved function and the previous frontend. Keep all stock adjustments and audit records.

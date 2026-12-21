@@ -305,5 +305,23 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     const previous=stocked.find(p=>p.code==='2026-B01'),added=stocked.find(p=>p.code==='PS-01');
     assert.deepEqual([previous.opening_stock,previous.stock,previous.price_cents],[24,12,600]);
     assert.deepEqual([added.opening_stock,added.stock,added.price_cents,added.cost_cents,added.pending,added.active],[0,0,null,null,true,false]);
+
+    const editStockMigration=await readFile(new URL('../../db/migrations/012_edit_merchandise_stock.sql',import.meta.url),'utf8');
+    await owner.query(editStockMigration);await owner.query(editStockMigration);
+    const product=(await db.rpc('pos_admin_products',session)).products.find(p=>p.code==='2026-B01');
+    const editStock={...session,p_id:crypto.randomUUID(),p_action:'edit',p_code:product.code,
+      p_expected_version:product.version,p_data:{stock:5,price_cents:700},p_reason:'Fictional stock count'};
+    for(const invalid of [-1,2.5,'5',null]){
+      const rejected=await db.rpc('pos_admin_mutate',{...editStock,p_id:crypto.randomUUID(),p_data:{stock:invalid}});
+      assert.equal(rejected.status,'rejected');
+    }
+    const saved=await db.rpc('pos_admin_mutate',editStock);
+    assert.equal(saved.status,'applied',saved.error);
+    assert.deepEqual([saved.product.opening_stock,saved.product.stock,saved.product.price_cents],[24,5,700]);
+    assert.deepEqual(await db.rpc('pos_admin_mutate',editStock),saved);
+    const movement=await owner.query('select delta from pos_private.movements where code=$1',[product.code]);
+    assert.deepEqual(movement.rows,[{delta:-7}]);
+    const stale=await db.rpc('pos_admin_mutate',{...editStock,p_id:crypto.randomUUID(),p_data:{stock:12}});
+    assert.match(stale.error,/Product changed/);
   });
 });
