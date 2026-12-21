@@ -5,12 +5,15 @@ const malaysiaDate = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
 });
 
-export function campDayFor(date = new Date()) {
+const campDates=['2026-12-23','2026-12-24','2026-12-25','2026-12-26'];
+
+export function malaysiaDateValue(date = new Date()) {
   const { year, month, day } = Object.fromEntries(
     malaysiaDate.formatToParts(date).map(({ type, value }) => [type, Number(value)]),
   );
-  if (year === 2026 && month === 12 && day >= 23 && day <= 26) {
-    return day - 22;
-  }
-  return null;
+  return String(year).padStart(4,'0')+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
 }
+
+export const dateForCampDay = day => campDates[day-1]??null;
+export const campDayFromDate = value => campDates.indexOf(value)+1||null;
+export const campDayFor = (date = new Date()) => campDayFromDate(malaysiaDateValue(date));

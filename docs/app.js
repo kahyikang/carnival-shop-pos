@@ -4,7 +4,7 @@ import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js';
 import {PromotionSelection} from './promotions.js?v=item-buy-free';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
-import {campDayFor} from './camp-day.js';
+import {campDayFromDate,dateForCampDay,malaysiaDateValue} from './camp-day.js?v=order-date';
 import {confirmAction} from './confirm-dialog.js?v=1';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
@@ -37,15 +37,14 @@ const checkoutSession=new CheckoutSession({storage:durableStorage,key:'posPendin
  history:()=>online?rpc('pos_sales',{p_token:token}):Promise.resolve(getDemoState().sales)});
 function restorePending(){const saved=checkoutSession.pending;if(!saved)return;const r=saved.request;$('cashier').value=r.p_cashier;$('payment').value=r.p_payment;$('gacha').checked=r.p_promotion==='gacha';}
 
-function syncCampDay() {
+function syncOrderDate() {
  const pendingDay=checkoutSession.pending?.request.p_day;
- const automaticDay=campDayFor();
- const savedDay=sessionStorage.getItem('campDay');
- const manualDay=['1','2','3','4'].includes(savedDay)?Number(savedDay):1;
- const day=pendingDay??automaticDay??manualDay;
- $('day').value=String(day);
- $('day').disabled=busy||pendingDay!=null||automaticDay!=null;
- return day;
+ const today=malaysiaDateValue();
+ const field=$('orderDate');
+ const date=dateForCampDay(pendingDay)??sessionStorage.getItem('orderDate:'+today)??today;
+ field.disabled=busy||pendingDay!=null;
+ if(field.disabled||document.activeElement!==field||!field.value)field.value=date;
+ return campDayFromDate(date);
 }
 function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
 function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');$('connection').textContent=online?'Shared database':'DEMO · not live';$('logout').classList.toggle('hidden',!online);}
@@ -114,7 +113,7 @@ function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=b
  $('complete').disabled=busy||!!checkoutSession.storageError||(!pending&&(!p.count||p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)));
  $('complete').textContent=pending?'Retry same transaction':'Complete sale';
  for(const id of ['promo','gacha','clear','cashier','payment','received'])$(id).disabled=frozen;
- syncCampDay();
+ syncOrderDate();
  $('checkPending').classList.toggle('hidden',!pending);$('checkPending').disabled=busy;
  const status=checkoutSession.storageError||(pending?(busy?'Keep this page open.':checkoutMessage||'Outcome not yet confirmed. Retry this same transaction; do not take payment again.')+' Transaction '+checkoutSession.pending.request.p_id+' · '+money(p.total):checkoutMessage);
  $('checkoutStatus').textContent=status;$('checkoutStatus').classList.toggle('hidden',!status);
@@ -152,7 +151,14 @@ $('gacha').onchange=async()=>{
 $('payment').onchange=drawCart;$('received').oninput=drawCart;
 $('cashier').value=sessionStorage.getItem('cashier')||'';
 restorePending();
-$('day').onchange=()=>sessionStorage.setItem('campDay',$('day').value);$('cashier').oninput=()=>sessionStorage.setItem('cashier',$('cashier').value);
+$('orderDate').onchange=()=>{
+ if(busy||checkoutSession.pending)return;
+ const key='orderDate:'+malaysiaDateValue(),value=$('orderDate').value;
+ if(campDayFromDate(value))sessionStorage.setItem(key,value);
+ else sessionStorage.removeItem(key);
+ syncOrderDate();
+};
+$('cashier').oninput=()=>sessionStorage.setItem('cashier',$('cashier').value);
 $('refresh').onclick=()=>refreshStock();
 async function demoCheckout(data){
  const state=getDemoState(),existing=state.sales;
@@ -186,21 +192,23 @@ async function withCheckoutLock(action){
 $('complete').onclick=async()=>{
  if(busy||checkoutSession.storageError)return;
  const pending=checkoutSession.pending,p=pricing(),cashier=$('cashier').value.trim(),payment=$('payment').value;
+ const day=syncOrderDate();
  if(!pending&&(!p.count||!cashier)){notice('Enter a cashier/counter name and add merchandise.',true);return;}
  if(!pending&&p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)){notice('Stock changed. Review the basket.',true);return;}
  if(!pending&&payment==='Cash'&&$('received').value&&Math.round(Number($('received').value)*100)<p.total){notice('Cash received is insufficient.',true);return;}
+ if(!pending&&day==null){notice('Choose an order date from 23 to 26 December 2026.',true);$('orderDate').focus();return;}
  if(!pending){
   if(!await confirmAction({
    title:'Confirm payment',message:payment,amount:money(p.total),confirmLabel:'Complete sale',
   }))return;
   if(busy||checkoutSession.pending||checkoutSession.storageError)return;
   const current=pricing();
-  if(current.total!==p.total||current.selected!==p.selected||$('complete').disabled){
+  if(current.total!==p.total||current.selected!==p.selected||$('complete').disabled||syncOrderDate()!==day){
    notice('The order changed. Review the basket before completing the sale.',true);
    return;
   }
  }
- const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:syncCampDay(),p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:p};
+ const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:day,p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:p};
  busy=true;drawCart();
  try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.submit(input)));}
  catch(error){checkoutMessage=error.message+' Keep the pending order and retry the same transaction.';}
@@ -316,5 +324,5 @@ $('refreshReports').onclick=async()=>{await refreshStock(true);await loadSales()
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';if(online&&new URLSearchParams(location.search).get('open')==='gacha'){location.replace('./gacha.html');return;}showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
 $('logout').onclick=async()=>{try{await rpc('pos_logout',{p_token:token})}finally{lock()}};
 if(online&&!token)lock();else{showApp();await refreshStock(true);await loadSales();}
-window.addEventListener('focus',syncCampDay);
-setInterval(()=>{syncCampDay();if(online&&token&&!busy)refreshStock(true);},8000);
+window.addEventListener('focus',syncOrderDate);
+setInterval(()=>{syncOrderDate();if(online&&token&&!busy)refreshStock(true);},8000);

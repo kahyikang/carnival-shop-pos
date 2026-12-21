@@ -11,7 +11,7 @@ A responsive, dependency-free browser point-of-sale app for the four-day camp. I
 ## Before going live
 - No individual cashier accounts. Every device enters the same strong shop passphrase; cashier/counter is a label entered separately.
 - A separate shared admin passphrase protects stock changes and cancellations.
-- Checkout assigns Day 1 through Day 4 automatically on 23 through 26 December 2026 using Malaysian time. Outside those dates, the day remains selectable for local testing and off-schedule transactions. Pending checkout keeps the original day when retried.
+- Checkout defaults to today's date in Malaysia. The Order date field accepts 23 through 26 December 2026 for sales and maps them to Day 1 through Day 4. An override lasts until the next Malaysian calendar day on that browser tab. Pending checkout keeps its saved date on retry.
 - The dedicated Admin page manages merchandise, activation, stock and promotion eligibility after the separately approved Admin migration. Existing item codes and opening stock stay fixed; all mutations are validated by database RPCs.
 - The promotion dropdown selects and applies the best eligible promotion by default. Cashiers can choose another eligible promotion or No promotion. Manual choices stay selected while eligible. Choose Use best eligible promotion to resume automatic selection.
 - Payment is recorded, **not collected or verified by the app**. Cash, DuitNow QR, Bank Transfer.

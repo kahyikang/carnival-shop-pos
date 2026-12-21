@@ -49,12 +49,7 @@
                     <h2>Current order <span id="cartCount" class="muted">0</span></h2><button class="secondary"
                         id="clear">Clear</button>
                 </div>
-                <div class="fields"><label>Camp day<select id="day">
-                            <option value="1">Day 1</option>
-                            <option value="2">Day 2</option>
-                            <option value="3">Day 3</option>
-                            <option value="4">Day 4</option>
-                        </select></label><label>Cashier / counter<input id="cashier" placeholder="e.g. Counter A"
+                <div class="fields"><label>Order date<input id="orderDate" type="date" min="2026-12-23" max="2026-12-26" required></label><label>Cashier / counter<input id="cashier" placeholder="e.g. Counter A"
                             maxlength="60"></label></div>
                 <label class="switch"><input id="gacha" type="checkbox"> Gacha prize record (RM5 per awarded
                     item)</label>
@@ -167,7 +162,7 @@
         </form>
     </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=merchandise-photos"></script>
+    <script type="module" src="./app.js?v=order-date"></script>
 </body>
 
 </html>

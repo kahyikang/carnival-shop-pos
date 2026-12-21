@@ -124,6 +124,8 @@ try{
   `},sessionId);
   await send('Page.navigate',{url:base+'/?demo=1'},sessionId);
   await waitFor("document.querySelectorAll('.product').length===6");
+  assert.equal(await evaluate("document.getElementById('orderDate').value"),'2026-12-20');
+  await evaluate("document.getElementById('orderDate').value='2026-12-23';document.getElementById('orderDate').dispatchEvent(new Event('change'))");
   assert.match(await evaluate("document.getElementById('connection').textContent"),/DEMO/);
   await click('[data-code="DEMO-B01"]');
   await click('#clear');
@@ -240,8 +242,8 @@ try{
     await click('[data-tab="checkout"]');
     const previous=await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length");
     await evaluate(`(()=>{
-      document.getElementById('day').value=${JSON.stringify(String(day))};
-      document.getElementById('day').dispatchEvent(new Event('change'));
+      document.getElementById('orderDate').value=${JSON.stringify('2026-12-'+(22+day))};
+      document.getElementById('orderDate').dispatchEvent(new Event('change'));
       document.getElementById('cashier').value=${JSON.stringify(cashier)};
       document.getElementById('payment').value=${JSON.stringify(payment)};
       document.getElementById('payment').dispatchEvent(new Event('change'));
@@ -356,9 +358,10 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true},sessionId);
   await send('Page.navigate',{url:base+'/?mock=1'},sessionId);
   await waitFor("document.querySelectorAll('.product').length===1");
-  assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'4',disabled:false});
+  assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-22',disabled:false});
   await evaluate("window.testDate='2026-12-22T16:00:00Z';window.dispatchEvent(new Event('focus'))");
-  assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'1',disabled:true});
+  assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-23',disabled:false});
+  await evaluate("document.getElementById('orderDate').value='2026-12-25';document.getElementById('orderDate').dispatchEvent(new Event('change'))");
   await evaluate("document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
   await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
@@ -372,14 +375,14 @@ try{
   await send('Page.reload',{},sessionId);
   await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
-  assert.deepEqual(await evaluate("({day:document.getElementById('day').value,disabled:document.getElementById('day').disabled})"),{day:'1',disabled:true});
+  assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-25',disabled:true});
   await click('#complete');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))"),[id,id]);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).length"),1);
-  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales'))[0].camp_day"),1);
-  assert.equal(await evaluate("document.getElementById('day').value"),'2');
-  checks.push('Malaysian midnight selects the camp day and a pending sale keeps its original day on retry');
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales'))[0].camp_day"),3);
+  assert.equal(await evaluate("document.getElementById('orderDate').value"),'2026-12-24');
+  checks.push('order date follows Malaysian midnight, accepts a manual date and retains it for pending sales');
   checks.push('unreadable online response, frozen saved basket, page reload, same-ID recovery');
   await click('[data-tab="sales"]');
   await waitFor("document.querySelectorAll('.sale-card').length===1");

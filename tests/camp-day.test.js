@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {campDayFor} from '../docs/camp-day.js';
+import {campDayFor,campDayFromDate,dateForCampDay,malaysiaDateValue} from '../docs/camp-day.js';
+
+test('each editable camp date maps to its stored day and back',()=>{
+  for(const day of [1,2,3,4])assert.equal(campDayFromDate(dateForCampDay(day)),day);
+  assert.equal(malaysiaDateValue(new Date('2026-12-22T16:00:00Z')),'2026-12-23');
+  assert.equal(campDayFromDate('2026-12-22'),null);
+  assert.equal(campDayFromDate('2026-12-27'),null);
+});
 
 test('camp days switch at Malaysian midnight during 23–26 December 2026', () => {
   for (const [instant, expected] of [
