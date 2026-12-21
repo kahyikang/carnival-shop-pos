@@ -180,3 +180,22 @@ where tgrelid='pos_private.sales'::regclass and tgname='snapshot_item_buy_free';
 ```
 
 Before applying the script, save the current checkout and Admin merchandise mutation definitions with `pg_get_functiondef`. To roll back with approval, pause checkout, restore those functions and the previous frontend, and remove the `snapshot_item_buy_free` trigger. Keep the sales snapshots and product quantities.
+
+## Merchandise images and new item codes
+
+[Migration 010](010_merchandise_photos.sql) follows migration 009. It adds one uploaded JPEG per product. The Admin create or edit operation saves the photo with the merchandise record, with the same administrator verification and version checks. The authenticated photo RPC reads one JPEG when needed. Stock and sales responses carry no image bytes. The frontend falls back to the published item photo until an uploaded photo is available.
+
+[Migration 011](011_merchandise_photo_codes.sql) adds the confirmed photo codes as inactive, pending records with zero opening and current stock, a blank selling price and unknown cost. Existing codes are skipped, including case-insensitive matches. Front-view photos and cabinet artwork do not create duplicate merchandise records.
+
+After approval, save the existing Admin mutation function definition with `pg_get_functiondef`, then run migration 010 and 011 in order. Publish the matching frontend after both succeed. In Admin, set the selling price, clear the pending hold, add stock and activate each new item when ready. Use **Item image** in Add or Edit merchandise to save a new JPEG, PNG or WebP file. The browser optimizes the upload as a JPEG.
+
+Verify without making a sale:
+
+```sql
+select to_regprocedure('public.pos_item_photo(text,text)') is not null as photos_enabled;
+select code, stock, price_cents, pending, active
+from pos_private.products where source = 'Merchandise image filename'
+order by code;
+```
+
+To roll back the frontend, republish the previous release. If a database rollback is separately approved, restore the saved Admin function definition. Keep the photo table and any inventory records already created.

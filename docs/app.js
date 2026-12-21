@@ -1,6 +1,7 @@
 import {money,promotionLabel} from './pricing.js?v=item-buy-free';
 import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=item-buy-free';
-import {itemPhoto} from './item-photos.js?v=3';
+import {itemPhoto} from './item-photos.js?v=merchandise-photos';
+import {createProductImages} from './product-images.js';
 import {PromotionSelection} from './promotions.js?v=item-buy-free';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js';
 import {campDayFor} from './camp-day.js';
@@ -23,6 +24,7 @@ const notice=(msg,error=false)=>{$('notice').textContent=msg;$('notice').classNa
 function getDemoState(){return JSON.parse(sessionStorage.getItem('demoState')||'null')||{products:JSON.parse(sessionStorage.getItem('demoStock')||'null')||structuredClone(demo),sales:JSON.parse(sessionStorage.getItem('demoSales')||'[]')};}
 function saveDemoState(state){sessionStorage.setItem('demoState',JSON.stringify(state));}
 const rpc=createRpc(config);
+const images=createProductImages(rpc,()=>token);
 let flashCampaign=null;
 const currentCampaign=()=>flashCampaign??{
  mode:products.some(p=>p.active!==false&&!p.pending&&p.flash_price_cents>0&&p.flash_price_cents<p.price_cents)?'flash':'off',
@@ -58,16 +60,19 @@ async function refreshStock(silent=false){
 }
 function lines(){return [...cart].map(([code,qty])=>({...products.find(p=>p.code===code),qty})).filter(p=>p.code);}
 function eligiblePrize(p){return(p.price_cents===600&&['Badges','Tattoo stickers','Wristbands','Bags'].includes(p.category))||['Sets','Scarves'].includes(p.category)}
-function photoMarkup(code, thumbnail=false){
+function photoMarkup({code,photo_revision:revision}, thumbnail=false){
  const url=itemPhoto(code);
  const className=thumbnail?'order-photo':'catalog-photo';
- if(!url)return '<span class="'+className+' photo-missing" aria-hidden="true">'+(thumbnail?'—':'No photo')+'</span>';
- return '<img class="'+className+'" src="'+esc(url)+'" alt="" loading="'+(thumbnail?'eager':'lazy')+'" decoding="async">';
+ if(!url&&!revision)return '<span class="'+className+' photo-missing" aria-hidden="true">'+(thumbnail?'—':'No photo')+'</span>';
+ return '<img class="'+className+'"'+(url?' src="'+esc(url)+'"':'')+
+  (revision?' data-photo-code="'+esc(code)+'" data-photo-revision="'+revision+'"':'')+
+  ' alt="" loading="'+(thumbnail?'eager':'lazy')+'" decoding="async">';
 }
 function drawCatalog(){
  const q=$('search').value.toLowerCase(),cat=$('category').value,year=$('year').value,g=$('gacha').checked;
  const list=products.filter(p=>p.active!==false&&!p.pending&&p.stock>0&&p.price_cents!=null&&(!cat||p.category===cat)&&(!year||p.collection===year)&&(!g||eligiblePrize(p))&&(p.code+' '+p.name).toLowerCase().includes(q));
- $('products').innerHTML=list.map(p=>'<button class="product" data-code="'+esc(p.code)+'" '+((cart.get(p.code)||0)>=p.stock?'disabled':'')+'>'+photoMarkup(p.code)+'<strong class="item-code">'+esc(p.code)+'</strong><span class="prod-bottom"><span>'+p.stock+' available</span><b>'+money(p.price_cents)+'</b></span></button>').join('')||'<div class="empty">No available merchandise matches.</div>';
+ $('products').innerHTML=list.map(p=>'<button class="product" data-code="'+esc(p.code)+'" '+((cart.get(p.code)||0)>=p.stock?'disabled':'')+'>'+photoMarkup(p)+'<strong class="item-code">'+esc(p.code)+'</strong><span class="prod-bottom"><span>'+p.stock+' available</span><b>'+money(p.price_cents)+'</b></span></button>').join('')||'<div class="empty">No available merchandise matches.</div>';
+ images.hydrate($('products'));
 }
 function pricing(){
  const saved=checkoutSession.pending;
@@ -90,7 +95,8 @@ function drawPromotionBreakdown(quote){
  list.hidden=applied.length===0;
 }
 function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=busy||pending;$('cartCount').textContent=p.count;
- $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div class="order-item">'+photoMarkup(l.code,true)+'<div><b>'+esc(l.code)+'</b>'+(l.price_cents==null?'':'<small>'+money(l.price_cents)+'</small>')+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
+ $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div class="order-item">'+photoMarkup(l,true)+'<div><b>'+esc(l.code)+'</b>'+(l.price_cents==null?'':'<small>'+money(l.price_cents)+'</small>')+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
+ images.hydrate($('cartLines'));
  const automaticOption=!pending&&!$('gacha').checked;
  $('promo').innerHTML=(automaticOption?'<option value="auto">Use best eligible promotion</option>':'')+p.opts.map(option=>{
   const savings=option.discount>0?' · Save '+money(option.discount):'';
@@ -203,7 +209,8 @@ $('complete').onclick=async()=>{
 $('checkPending').onclick=async()=>{if(busy||!checkoutSession.pending)return;busy=true;drawCart();try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.reconcile()));}catch(error){checkoutMessage=error.message}finally{busy=false;drawCart()}};
 window.addEventListener('storage',event=>{if(event.key===checkoutSession.key&&!busy){try{checkoutSession.reload();restorePending();drawCart()}catch{checkoutSession.storageError='Saved checkout information is unreadable. Ask a supervisor to reconcile it.';drawCart()}}});
 function drawInventory(){const q=$('inventorySearch').value.toLowerCase();
- $('stockRows').innerHTML=products.filter(p=>(p.code+' '+p.name).toLowerCase().includes(q)).map(p=>'<tr><td><b>'+esc(p.code)+'</b><br><small>'+esc(p.name)+'</small></td><td>'+esc(p.category)+'</td><td>'+(p.price_cents==null?'Unconfirmed':money(p.price_cents))+'</td><td>'+p.opening_stock+'</td><td>'+p.stock+'</td><td><span class="status '+(p.active===false?'out':p.pending?'pending':p.stock===0?'out':'')+'">'+(p.active===false?'Inactive':p.pending?'Pending':p.stock===0?'Out of stock':'Available')+'</span><br><small>'+esc(p.pending?p.note:'')+'</small></td><td><button class="secondary" data-edit="'+esc(p.code)+'">Adjust</button></td></tr>').join('');
+ $('stockRows').innerHTML=products.filter(p=>(p.code+' '+p.name).toLowerCase().includes(q)).map(p=>'<tr><td><div class="order-item">'+photoMarkup(p,true)+'<div><b>'+esc(p.code)+'</b><br><small>'+esc(p.name)+'</small></div></div></td><td>'+esc(p.category)+'</td><td>'+(p.price_cents==null?'Unconfirmed':money(p.price_cents))+'</td><td>'+p.opening_stock+'</td><td>'+p.stock+'</td><td><span class="status '+(p.active===false?'out':p.pending?'pending':p.stock===0?'out':'')+'">'+(p.active===false?'Inactive':p.pending?'Pending':p.stock===0?'Out of stock':'Available')+'</span><br><small>'+esc(p.pending?p.note:'')+'</small></td><td><button class="secondary" data-edit="'+esc(p.code)+'">Adjust</button></td></tr>').join('');
+ images.hydrate($('stockRows'));
 }
 $('inventorySearch').oninput=drawInventory;
 $('stockRows').onclick=e=>{const b=e.target.closest('[data-edit]');if(!b)return;editProduct=products.find(x=>x.code===b.dataset.edit);$('editName').textContent=editProduct.code+' · '+editProduct.name;$('editQty').value=editProduct.stock;$('editPrice').value=editProduct.price_cents==null?'':editProduct.price_cents/100;$('editCost').value=editProduct.cost_cents==null?'':editProduct.cost_cents/100;$('editFlash').value=editProduct.flash_price_cents==null?'':editProduct.flash_price_cents/100;$('editPending').checked=!!editProduct.pending;$('editBuy5').checked=!!editProduct.buy5_enabled;$('editReason').value='';$('adminPin').value='';$('editError').textContent='';$('editDialog').showModal()};

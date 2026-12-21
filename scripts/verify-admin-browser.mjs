@@ -14,6 +14,18 @@ try{
   await waitFor("!document.getElementById('shopGate').classList.contains('hidden')");
   const fill=async values=>evaluate('(()=>{for(const [id,value] of '+JSON.stringify(Object.entries(values))+'){const el=document.getElementById(id);if(typeof value==="boolean")el.checked=value;else el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));}})()');
   const submit=id=>evaluate('document.getElementById('+JSON.stringify(id)+').requestSubmit()');
+  const pickPhoto=async color=>{
+    await evaluate(`(async()=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=24;canvas.height=24;
+      const context=canvas.getContext('2d');context.fillStyle=${JSON.stringify(color)};context.fillRect(0,0,24,24);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      const files=new DataTransfer();files.items.add(new File([blob],'fictional.png',{type:'image/png'}));
+      const field=document.getElementById('productImageFile');field.files=files.files;
+      field.dispatchEvent(new Event('change'));
+    })()`);
+    await waitFor("document.getElementById('productImagePreview').src.startsWith('data:image/jpeg;base64,')");
+  };
   const show=code=>'[data-product="'+code+'"]';
   const action=(code,kind)=>'[data-code="'+code+'"][data-action="'+kind+'"]';
   const sqlRow=async code=>(await preview.database.owner.query('select * from pos_private.products where code=$1',[code])).rows[0];
@@ -47,8 +59,10 @@ try{
 
   await click('#newProduct');
   await fill({productCode:'UI-NEW',productName:'New "Local" item',productCategory:'New category',productCollection:'2028',initialStock:'2',productReason:'First local item'});
+  await pickPhoto('#ab1854');
   await submit('productForm');await waitFor("!document.getElementById('productDialog').open && document.querySelector('[data-product=\"UI-NEW\"]') && !document.getElementById('newProduct').disabled");
   let row=await sqlRow('UI-NEW');assert.equal(row.price_cents,null);assert.equal(row.cost_cents,null);assert.equal(row.opening_stock,2);assert.equal(row.active,false);
+  assert.equal(row.photo_revision,1);
   assert.equal(await evaluate("[...document.getElementById('categoryChoices').options].some(option=>option.value==='New category')"),true);
   assert.equal(await evaluate("[...document.getElementById('collectionChoices').options].some(option=>option.value==='2028')"),true);
   await click(action('UI-NEW','edit'));assert.equal(await evaluate("document.getElementById('productCode').readOnly"),true);
@@ -232,6 +246,12 @@ try{
     await click(action('UI-NEW','history'));await waitFor("document.getElementById('historyEntries').textContent.includes('Fictional shipment')");await browser.noOverflow('Admin history '+width);await browser.snapshot(width+'-admin-history');await click('#historyDialog [data-close]');
   }
   checks.push('Admin list/editor/stock/history responsive at 1440, 768, 390 and 320 pixels');
+  await click(action('DEMO-B01','edit'));await pickPhoto('#205da0');await submit('productForm');
+  await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
+  await click(action('DEMO-B01','edit'));await pickPhoto('#b65418');await submit('productForm');
+  await waitFor("!document.getElementById('productDialog').open && !document.getElementById('newProduct').disabled");
+  assert.equal((await sqlRow('DEMO-B01')).photo_revision,2);
+  await waitFor("document.querySelector('[data-product=\"DEMO-B01\"] img')?.src.startsWith('data:image/jpeg;base64,')");
 
   await preview.database.owner.query("update pos_private.admin_sessions set expires_at=now()-interval '1 second'");
   await click('#refreshAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");await unlock();
@@ -241,6 +261,12 @@ try{
   assert.equal((await preview.database.owner.query('select count(*)::int as n from pos_private.admin_sessions')).rows[0].n,0);
   await browser.snapshot('320-admin-locked');checks.push('server expiry and explicit Lock Admin revoke access');
   await browser.navigate('/index.html');await waitFor("document.querySelectorAll('.product').length===6");
+  await waitFor("document.querySelector('.product[data-code=\"DEMO-B01\"] img')?.src.startsWith('data:image/jpeg;base64,')");
+  await click('.product[data-code="DEMO-B01"]');
+  await waitFor("document.querySelector('#cartLines img')?.src.startsWith('data:image/jpeg;base64,')");
+  await click('[data-tab="inventory"]');
+  await waitFor("document.querySelector('#stockRows img[data-photo-code=\"UI-NEW\"]')?.src.startsWith('data:image/jpeg;base64,')");
+  checks.push('Admin creates and replaces photos, and checkout, order and inventory load the uploaded JPEG');
   assert.equal(await evaluate("document.querySelector('[data-code=\"UI-NEW\"]')===null"),true);
   assert.equal(await evaluate("document.getElementById('promo').value"),'none');
   assert.equal(await evaluate("document.querySelector('#approvePromotion')===null"),true);

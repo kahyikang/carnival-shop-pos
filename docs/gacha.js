@@ -1,11 +1,13 @@
 import {createRpc} from './checkout.js';
-import {itemPhoto} from './item-photos.js?v=3';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js';
+import {itemPhoto} from './item-photos.js?v=merchandise-photos';
+import {createProductImages} from './product-images.js';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=merchandise-photos';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
 const demo = config.localDemo === true || new URLSearchParams(location.search).get('demo') === '1';
 const rpc = createRpc(config);
+const images = createProductImages(rpc,()=>sessionStorage.getItem('posToken'));
 const storageKey = 'gachaAward:' + (demo ? 'demo' : config.supabaseUrl ?? 'unconfigured');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const demoPhotos = new Map([
@@ -57,10 +59,14 @@ function prizePhoto(item) {
 
 function artwork(item) {
   const url = prizePhoto(item);
-  if (url) {
+  if (url||item.photo_revision) {
     const image = new Image();
     image.alt = item.name;
-    image.src = url;
+    if(url)image.src=url;
+    if(item.photo_revision)images.load(item.code,item.photo_revision).then(upload=>{
+      if(upload)image.src=upload;
+      else if(!url)image.replaceWith(illustration(item.category));
+    });
     image.addEventListener('error', () => image.replaceWith(illustration(item.category)), {once:true});
     return image;
   }
@@ -117,7 +123,7 @@ function renderCapsules(pool) {
   const scattered = items.map((item,index)=>({item,index,...scatterPosition(item.code,index)}));
   scattered.sort((first,second)=>first.y-second.y);
   $('capsules').replaceChildren(...scattered.map(({item,index,x,y,size}) => {
-    const photo = prizePhoto(item);
+    const photo = item.photo_revision?'upload:'+item.code:prizePhoto(item);
     const element = capsule(item, !photo || !usedPhotos.has(photo));
     if (photo) usedPhotos.add(photo);
     Object.assign(element.style,{left:x+'%',top:y+'%'});

@@ -28,7 +28,8 @@ export function buildPrizePool(products) {
   const pool = new Map(prizes.map(({id}) => [id, []]));
   for (const product of products) {
     const category = prizeCategory(product);
-    if (category) pool.get(category).push({code:product.code, name:product.name, category});
+    if (category) pool.get(category).push({code:product.code, name:product.name, category,
+      ...(product.photo_revision?{photo_revision:product.photo_revision}:{})});
   }
   return pool;
 }

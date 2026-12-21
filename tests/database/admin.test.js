@@ -281,5 +281,29 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.deepEqual(itemReceipt.item_buy_free,{'PROMO-TEST':{buy:3,free:2},'COST-TEST':{buy:1,free:1}});
     await setRule('PROMO-TEST',4,1);
     assert.equal((await db.rpc('pos_checkout',itemOrder)).total_cents,4700);
+
+    const photoMigration=await readFile(new URL('../../db/migrations/010_merchandise_photos.sql',import.meta.url),'utf8');
+    await owner.query(photoMigration);await owner.query(photoMigration);
+    const image=(await readFile(new URL('../../docs/item-photos/2016-P02.jpg',import.meta.url))).toString('base64');
+    const target=(await db.rpc('pos_admin_products',session)).products.find(p=>p.code==='PROMO-TEST');
+    const imageEdit={...session,p_id:crypto.randomUUID(),p_action:'edit',p_code:target.code,
+      p_expected_version:target.version,p_data:{photo_jpeg:image},p_reason:'Fictional photo test'};
+    await assert.rejects(db.rpc('pos_admin_mutate',{...imageEdit,p_admin_token:'invalid'}),/Administrator access expired/);
+    const badImage=await db.rpc('pos_admin_mutate',{...imageEdit,p_id:crypto.randomUUID(),p_data:{photo_jpeg:'AAAAAA=='}});
+    assert.equal(badImage.status,'rejected');
+    const savedPhoto=await db.rpc('pos_admin_mutate',imageEdit);
+    assert.equal(savedPhoto.status,'applied',savedPhoto.error);
+    assert.equal(savedPhoto.product.photo_revision,1);
+    assert.deepEqual(await db.rpc('pos_admin_mutate',imageEdit),savedPhoto);
+    assert.equal(await db.rpc('pos_item_photo',{p_token:shopToken,p_code:target.code}),image);
+    assert.equal((await db.rpc('pos_stock',{p_token:shopToken})).find(p=>p.code===target.code).jpeg,undefined);
+
+    const photoCodes=await readFile(new URL('../../db/migrations/011_merchandise_photo_codes.sql',import.meta.url),'utf8');
+    await owner.query("insert into pos_private.products(code,name,category,collection,opening_stock,stock,price_cents) values ('2026-B01','Existing badge','Badges','2026',24,12,600)");
+    await owner.query(photoCodes);await owner.query(photoCodes);
+    const stocked=await db.rpc('pos_stock',{p_token:shopToken});
+    const previous=stocked.find(p=>p.code==='2026-B01'),added=stocked.find(p=>p.code==='PS-01');
+    assert.deepEqual([previous.opening_stock,previous.stock,previous.price_cents],[24,12,600]);
+    assert.deepEqual([added.opening_stock,added.stock,added.price_cents,added.cost_cents,added.pending,added.active],[0,0,null,null,true,false]);
   });
 });

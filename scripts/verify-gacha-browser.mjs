@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {once} from 'node:events';
 import {createPreviewServer} from './serve.mjs';
 import {createBrowserSession} from './browser-session.mjs';
@@ -42,9 +42,15 @@ try {
       window.fetch=async (url,options)=>{
         const name=new URL(url).pathname.split('/').at(-1);
         window.calls.push(name);
-        if(name!=='pos_stock'||JSON.parse(options.body).p_token!=='fictional-shop')throw Error('Unexpected request');
+        if(JSON.parse(options.body).p_token!=='fictional-shop')throw Error('Unexpected request');
+        const useUploads=window.useUploadedPhotos;
+        if(name==='pos_item_photo'&&useUploads){
+          return Response.json(${JSON.stringify(readFileSync(new URL('../docs/item-photos/2016-P02.jpg',import.meta.url)).toString('base64'))});
+        }
+        if(name!=='pos_stock')throw Error('Unexpected request');
         if(window.poolMode==='offline')throw Error('Fictional network failure');
         const products=${JSON.stringify(demoProducts)};
+        if(useUploads)products[0].photo_revision=1;
         products.push(...Array.from({length:65},(_,i)=>({
           code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,
         })));
@@ -184,6 +190,9 @@ try {
   await waitFor("document.getElementById('stockStatus').textContent.includes('Inventory unavailable')");
   assert.equal(await evaluate("document.getElementById('start').disabled"),true);
   assert.deepEqual(await evaluate('window.calls'),['pos_stock','pos_stock','pos_stock']);
+  await evaluate("window.poolMode='ready';window.useUploadedPhotos=true;document.getElementById('refresh').click()");
+  await waitFor("document.querySelector('#capsules [data-code=\"2016-P02\"] img')?.src.startsWith('data:image/jpeg;base64,')");
+  assert.deepEqual(await evaluate('window.calls.slice(-2)'),['pos_stock','pos_item_photo']);
   assert.deepEqual(browser.blocked,[]);
   assert.deepEqual(browser.errors,[]);
   console.log('Gacha browser passed: demo, responsive layouts, fullscreen, single draw, matching animation, reload, reset, missing stock, offline and read-only RPCs.');

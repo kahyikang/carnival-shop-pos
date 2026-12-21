@@ -14,6 +14,7 @@ export const rpcDefinitions={
   pos_admin_keepalive:[['p_token','text'],['p_admin_token','text']],pos_admin_logout:[['p_token','text'],['p_admin_token','text']],
   pos_admin_products:[['p_token','text'],['p_admin_token','text']],
   pos_flash_campaign:[['p_token','text']],
+  pos_item_photo:[['p_token','text'],['p_code','text']],
   pos_admin_flash_campaign:[['p_token','text'],['p_admin_token','text'],['p_mode','text'],['p_buy','integer'],['p_free','integer'],['p_version','integer']],
   pos_admin_mutate:[['p_token','text'],['p_admin_token','text'],['p_id','uuid'],['p_action','text'],['p_code','text'],['p_expected_version','bigint'],['p_data','jsonb'],['p_reason','text']],
   pos_admin_request:[['p_token','text'],['p_admin_token','text'],['p_id','uuid']],
@@ -61,6 +62,7 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
       await owner.query(await readFile(new URL('../db/migrations/007_configurable_flash_campaign.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/008_flexible_flash_and_bundles.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/009_per_item_buy_free.sql',import.meta.url),'utf8'));
+      await owner.query(await readFile(new URL('../db/migrations/010_merchandise_photos.sql',import.meta.url),'utf8'));
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

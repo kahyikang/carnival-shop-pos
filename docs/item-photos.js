@@ -1,7 +1,9 @@
 const names = [
     "10-B00",
+    "10-F01",
     "10-F01 E",
     "10-F02",
+    "10-F03",
     "2011-B01",
     "2011-WG1",
     "2012-B01",
@@ -29,8 +31,10 @@ const names = [
     "2016-S01",
     "2016-W01",
     "2017-B01",
+    "2017-B02",
     "2017-B02a",
     "2017-B02b",
+    "2017-B03",
     "2017-B03a",
     "2017-B03b",
     "2017-B04",
@@ -39,6 +43,7 @@ const names = [
     "2017-B07",
     "2017-B08",
     "2017-G01",
+    "2017-MOP",
     "2017-S01",
     "2017-S02",
     "2017-S03",
@@ -59,13 +64,26 @@ const names = [
     "2018-F02a",
     "2018-F02b",
     "2018-G01",
+    "2018-S01",
     "2018-S02",
+    "2018-S03",
     "2018-S04",
+    "2018-S05",
     "2018-W01",
     "2019-B01",
     "2019-B02",
+    "2019-B03",
+    "2019-B03 F",
     "2019-B03 SET",
+    "2019-B03a",
+    "2019-B03b",
+    "2019-B03c",
+    "2019-B03d",
     "2019-B04 SET",
+    "2019-B04a",
+    "2019-B04b",
+    "2019-B04c",
+    "2019-B04d",
     "2019-F01 E",
     "2019-F01 F",
     "2019-G01",
@@ -75,6 +93,7 @@ const names = [
     "2019-S04",
     "2019-S05",
     "2019-W01",
+    "2020-B01",
     "2020-B02",
     "2020-B03",
     "2021-B01",
@@ -83,30 +102,44 @@ const names = [
     "2023-B01",
     "2023-B02",
     "2024-B01",
+    "2024-S01",
     "2025-B01",
+    "2025-B02",
     "2025-BR1",
     "2025-S01",
     "2025-S02",
+    "2026-B01",
+    "2026-B02",
+    "2026-B02 SET",
+    "2026-B02a",
+    "2026-B02b",
+    "2026-B02c",
+    "2026-B02d",
+    "2026-S01",
     "OTR-B01",
     "OTR-B02",
     "OTR-B03",
     "OTR-WG1",
+    "PS-01",
+    "PS-02",
+    "PS-03",
+    "PS-04",
+    "PS-05",
     "T-PEACE (R)-XL",
     "T-RCA (B)",
-    "TS-2015",
-    "TS-2017",
-    "TS-2018",
-    "TS-2019",
-    "TS-FLAG",
     "T-WSJ (Y)",
     "T-WSJ25 (B)",
     "T-WSJ25 (G)",
     "T-WSJ25 (P)",
-    "T-WSJ25 (R)"
+    "T-WSJ25 (R)",
+    "TS-2015",
+    "TS-2017",
+    "TS-2018",
+    "TS-2019",
+    "TS-FLAG"
 ];
 
 const photos = new Map(names.map(name => [name.toUpperCase(), name]));
-const refreshedPhotos = new Set(['10-F01 E', '2014-F02 E', '2015-B02']);
 
 export function itemPhoto(code) {
   const key = code.trim().toUpperCase();
@@ -116,6 +149,5 @@ export function itemPhoto(code) {
     name = photos.get(style + '-' + size) || photos.get(style);
   }
   if (!name) return null;
-  const revision = refreshedPhotos.has(name) ? '?v=2' : '';
-  return './item-photos/' + encodeURIComponent(name) + '.jpg' + revision;
+  return './item-photos/' + encodeURIComponent(name) + '.jpg?v=merchandise-photos';
 }

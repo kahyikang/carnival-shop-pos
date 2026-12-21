@@ -19,6 +19,9 @@
   <div class="admin-form-grid"><label>Item code<input id="productCode" maxlength="120" required></label><label>Item name<input id="productName" maxlength="300" required></label><label>Category<input id="productCategory" list="categoryChoices" maxlength="100" required placeholder="Choose existing or type a new category"></label><label>Collection / year<input id="productCollection" list="collectionChoices" maxlength="100" required placeholder="Choose existing or type a new year"></label><label>Selling price (RM)<input id="productPrice" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" placeholder="Blank if unpriced"></label><label>Unit cost (RM)<input id="productCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Blank if unknown"></label><label id="initialStockLabel">Initial units<input id="initialStock" type="number" min="0" max="2147483647" step="1" value="0" required></label></div>
   <label class="switch"><input id="productPending" type="checkbox" checked> Pending confirmation · unavailable for sale</label><label id="initialActiveLabel" class="switch"><input id="initialActive" type="checkbox"> Active · pending/unpriced items remain unavailable</label>
   <label>Notes<textarea id="productNote" maxlength="2000" rows="2"></textarea></label>
+  <label>Item image<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
+  <img id="productImagePreview" class="admin-photo hidden" alt="Item image preview">
+  <p id="productImageError" class="dialog-error" role="alert"></p>
   <fieldset><legend>Item promotions</legend>
     <label class="switch"><input id="productFlashEnabled" type="checkbox"> Enable special price</label>
     <label id="productFlashField" class="hidden">Special price (RM)<input id="productFlash" type="number" min="0.01" step="0.01"></label>
@@ -65,5 +68,5 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=item-buy-free"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=merchandise-photos"></script>
 </body></html>
