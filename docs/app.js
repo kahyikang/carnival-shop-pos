@@ -67,7 +67,8 @@ async function refreshStock(silent=false){
 }
 const productKey=p=>p.product_id??p.code;
 function lines(){return [...cart].map(([key,qty])=>({...products.find(p=>productKey(p)===key),qty})).filter(p=>p.code);}
-function eligiblePrize(p){return(p.price_cents===600&&['Badges','Tattoo stickers','Wristbands','Bags'].includes(p.category))||['Sets','Scarves'].includes(p.category)}
+function eligiblePrize(p){return(p.price_cents===600&&['Badges','Tattoo stickers','Wristbands','Bags'].includes(p.category))||['Sets','Scarves'].includes(p.category)||
+ (p.gacha_prize_tiers===2&&p.code.toUpperCase()==='10-F01'&&p.price_cents===8000)}
 function photoMarkup({code,original_code,photo_revision:revision,product_id}, thumbnail=false){
  const url=itemPhoto(original_code??code);
  const className=thumbnail?'order-photo':'catalog-photo';

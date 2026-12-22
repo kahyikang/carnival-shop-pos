@@ -505,5 +505,22 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.ok(currentHistory.entries.every(entry=>entry.action!=='delete'));
     const globalHistory=await db.rpc('pos_admin_history',{...session,p_code:null,p_limit:100,p_offset:0});
     assert.ok(globalHistory.entries.some(entry=>entry.code==='PS-01'&&entry.action==='delete'));
+
+    await owner.query("update pos_private.products set stock=3,price_cents=8000,active=true,pending=false where code='10-F01'");
+    const grandPrize=request({p_token:shopToken,p_items:[{code:'10-F01',qty:1}],p_promotion:'gacha',p_expected_total:500});
+    await assert.rejects(db.rpc('pos_checkout',grandPrize),/Not an eligible gacha prize/);
+    const gachaMigration=await readFile(new URL('../../db/migrations/018_gacha_grand_prize.sql',import.meta.url),'utf8');
+    await owner.query(gachaMigration);await owner.query(gachaMigration);
+    const grandStock=(await db.rpc('pos_stock',{p_token:shopToken})).find(product=>product.code==='10-F01');
+    assert.deepEqual([grandStock.gacha_prize_tiers,grandStock.stock,grandStock.price_cents],[2,3,8000]);
+    const legacyAward=await db.rpc('pos_checkout',grandPrize);
+    assert.equal(legacyAward.total_cents,500);
+    assert.deepEqual(await db.rpc('pos_checkout',grandPrize),legacyAward);
+    const datedAward={...grandPrize,p_id:crypto.randomUUID(),p_day:0,p_order_date:'2027-01-15',
+      p_items:[{...grandPrize.p_items[0],product_id:grandStock.product_id}]};
+    assert.equal((await db.rpc('pos_checkout_dated',datedAward)).total_cents,500);
+    await owner.query("update pos_private.products set price_cents=7000 where code='10-F01'");
+    await assert.rejects(db.rpc('pos_checkout_dated',{...datedAward,p_id:crypto.randomUUID()}),/Not an eligible gacha prize/);
+    assert.deepEqual(await db.rpc('pos_checkout',grandPrize),legacyAward);
   });
 });

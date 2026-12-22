@@ -44,6 +44,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffdc69;outline-offset:4p
 .capsule::after{content:"";position:absolute;width:36%;height:14%;top:10%;left:14%;border-radius:50%;background:#fff8;transform:rotate(-25deg)}
 .capsule img,.capsule svg{width:64%;height:64%;object-fit:contain;border-radius:8px}
 [data-category="grand"]{--shell:#ffd150}
+[data-category="set"]{--shell:#ffb274}
 [data-category="scarf"]{--shell:#a684ff}
 [data-category="bag"]{--shell:#40d8b5}
 [data-category="wristband"]{--shell:#36b9ff}

@@ -51,7 +51,7 @@ try {
         }
         if(name!=='pos_stock')throw Error('Unexpected request');
         if(window.poolMode==='offline')throw Error('Fictional network failure');
-        const products=${JSON.stringify(demoProducts)};
+        const products=${JSON.stringify(demoProducts)}.map(product=>({...product,gacha_prize_tiers:2}));
         if(photoRevision)products[0].photo_revision=photoRevision;
         if(window.prizeIdentity)products[0].product_id=window.prizeIdentity;
         products.push(...Array.from({length:${extraPrizes}},(_,i)=>({
@@ -61,13 +61,13 @@ try {
           Object.assign(products[0],{original_code:'2016-P02',code:window.prizeCodeOverride??'RENAMED-SET',price_cents:4000});
           Object.assign(products[2],{stock:0});
           Object.assign(products[3],{active:false});
-          Object.assign(products[7],{pending:true});
-          Object.assign(products[8],{price_cents:null});
+          Object.assign(products[${demoProducts.length}],{pending:true});
+          Object.assign(products[${demoProducts.length+1}],{price_cents:null});
           products.push({code:'2014-B04',name:'Newly available badge',category:'Badges',price_cents:600,stock:1,active:true});
         }
         return Response.json(window.poolMode==='missing'?products.filter(p=>p.category!=='Scarves'):products);
       };
-      crypto.getRandomValues=sample=>{sample[0]=0;return sample;};
+      crypto.getRandomValues=sample=>{sample[0]=window.gachaTicket??50;return sample;};
     }
   `);
   await navigate('/index.html');
@@ -86,8 +86,8 @@ try {
   assert.match(await evaluate("document.getElementById('stockStatus').textContent"),/Demo/);
   assert.equal(await evaluate("document.querySelectorAll('#capsules .capsule').length"),demoProducts.length);
   assert.equal(await evaluate("document.querySelector('.pocket')"),null);
-  await waitFor("document.querySelectorAll('#capsules img').length===7 && [...document.querySelectorAll('#capsules img')].every(img=>img.naturalWidth>0)");
-  assert.equal(await evaluate("new Set([...document.querySelectorAll('#capsules img')].map(img=>img.src)).size"),7);
+  await waitFor("document.querySelectorAll('#capsules img').length==="+demoProducts.length+" && [...document.querySelectorAll('#capsules img')].every(img=>img.naturalWidth>0)");
+  assert.equal(await evaluate("new Set([...document.querySelectorAll('#capsules img')].map(img=>img.src)).size"),demoProducts.length);
   await waitFor("document.querySelectorAll('[data-decal]:not([hidden]) img').length===5");
   await waitFor("document.querySelector('img.portal')?.naturalWidth>0");
   assert.equal(await evaluate("document.querySelector('img.portal').getAttribute('src')"),'./assets/gacha/door.png');
@@ -278,6 +278,12 @@ try {
   await click('#gameLink');
   await waitFor("document.getElementById('machineTitle').textContent==='Gacha Claw' && !document.getElementById('result').hidden");
   assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
+  await click('#next');
+  await waitFor("document.getElementById('start').disabled===false");
+  await evaluate("window.gachaTicket=0;document.getElementById('start').click()");
+  await waitFor("!document.getElementById('result').hidden");
+  assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'10-F01');
+  assert.equal(await evaluate("document.getElementById('result').dataset.category"),'grand');
   assert.deepEqual(browser.blocked,[]);
   assert.deepEqual(browser.errors,[]);
   console.log('Gacha browser passed: stock updates, claw capture, Anywhere Door animation, centered prize cards, stars, responsive layouts and shared award recovery.');

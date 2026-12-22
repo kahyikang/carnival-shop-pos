@@ -1,29 +1,42 @@
 export const prizes = [
-  { id: 'grand', label: 'Badge set', weight: 50 },
-  { id: 'scarf', label: 'Scarf', weight: 100 },
-  { id: 'badge', label: 'Badge', weight: 6850 },
+  { id: 'grand', label: '10-F01 (RM80)', weight: 50 },
+  { id: 'set', label: 'RM30 or RM40 badge set', weight: 100 },
+  { id: 'scarf', label: 'Scarf', weight: 200 },
+  { id: 'badge', label: 'Badge', weight: 6650 },
   { id: 'tattoo', label: 'Tattoo Sticker', weight: 1000 },
   { id: 'wristband', label: 'Wristband', weight: 1000 },
   { id: 'bag', label: 'Bag', weight: 1000 },
 ];
 
+const legacyPrizes=[
+  {id:'grand',label:'Badge set',weight:50},
+  {id:'scarf',label:'Scarf',weight:100},
+  {id:'badge',label:'Badge',weight:6850},
+  ...prizes.slice(4),
+];
+const oddsFor=pool=>pool.has('set')?prizes:legacyPrizes;
+
 const ordinaryCategories = new Map([
   ['Badges', 'badge'], ['Tattoo stickers', 'tattoo'], ['Wristbands', 'wristband'], ['Bags', 'bag'],
 ]);
 
-export function prizeCategory(product) {
+export function prizeCategory(product, newTiers = true) {
   if (product.active !== true || product.pending || !Number.isInteger(product.stock) ||
       product.stock <= 0 || !Number.isInteger(product.price_cents) || product.price_cents <= 0) return null;
-  if (product.category === 'Sets') return 'grand';
+  if (newTiers&&product.code.toUpperCase()==='10-F01') return product.price_cents===8000?'grand':null;
+  if (product.category === 'Sets') {
+    if (!newTiers) return 'grand';
+    return [3000,4000].includes(product.price_cents)?'set':null;
+  }
   if (product.category === 'Scarves') return 'scarf';
   return product.price_cents === 600 ? ordinaryCategories.get(product.category) ?? null : null;
 }
 
-export function buildPrizePool(products) {
+export function buildPrizePool(products, newTiers = true) {
   if (!Array.isArray(products)) throw Error('Inventory response was unreadable.');
-  const pool = new Map(prizes.map(({id}) => [id, []]));
+  const pool = new Map((newTiers?prizes:legacyPrizes).map(({id}) => [id, []]));
   for (const product of products) {
-    const category = prizeCategory(product);
+    const category = prizeCategory(product,newTiers);
     if (category) pool.get(category).push({code:product.code, name:product.name, category,
       ...(product.product_id?{product_id:product.product_id}:{}),
       ...(product.original_code?{original_code:product.original_code}:{}),
@@ -33,12 +46,12 @@ export function buildPrizePool(products) {
 }
 
 export function missingPrizes(pool) {
-  return prizes.filter(({id}) => !pool.get(id)?.length).map(({label}) => label);
+  return oddsFor(pool).filter(({id}) => !pool.get(id)?.length).map(({label}) => label);
 }
 
-export function prizeForTicket(ticket) {
+export function prizeForTicket(ticket, odds = prizes) {
   if (!Number.isInteger(ticket) || ticket < 0 || ticket >= 10000) throw RangeError('Invalid prize ticket.');
-  for (const prize of prizes) {
+  for (const prize of odds) {
     if (ticket < prize.weight) return prize;
     ticket -= prize.weight;
   }
@@ -54,7 +67,7 @@ export function randomBelow(limit) {
 
 export function drawPrize(pool, random = randomBelow) {
   if (missingPrizes(pool).length) throw Error('Every prize category must have stock.');
-  const category = prizeForTicket(random(10000));
+  const category = prizeForTicket(random(10000),oddsFor(pool));
   const items = pool.get(category.id);
   return items[random(items.length)];
 }
@@ -67,4 +80,5 @@ export const demoProducts = [
   ['DEMO-T01', 'Sample tattoo sticker', 'Tattoo stickers', 600],
   ['DEMO-W01', 'Sample wristband', 'Wristbands', 600],
   ['DEMO-G01', 'Sample string bag', 'Bags', 600],
+  ['10-F01', 'Sample Grand Prize badge set', 'Folders & posters', 8000],
 ].map(([code,name,category,price_cents]) => ({code,name,category,price_cents,stock:5,active:true}));

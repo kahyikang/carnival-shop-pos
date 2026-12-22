@@ -1,7 +1,7 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=packed-capsules';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=grand-prize-tiers';
 import {createDoorGame} from './gacha-reel.js?v=shared-prize';
 
 const $ = id => document.getElementById(id);
@@ -19,7 +19,7 @@ const demoPhotos = new Map([
 ]);
 const catchTiming = {sweep:2300, descend:1350, grip:380, lift:2200, release:770};
 const stockRefreshMs = 8000;
-const starCounts={badge:2,tattoo:3,wristband:3,bag:3,scarf:4,grand:5};
+const starCounts={badge:2,tattoo:3,wristband:3,bag:3,scarf:4,set:5,grand:5};
 const icons = {
   grand:'<path fill="#d18b12" d="M4 9h24v20H4z"/><path fill="#ffe082" d="M3 5h26v8H3z"/><path stroke="#a34d2c" stroke-width="3" d="M16 5v24m-12-12h24"/>',
   scarf:'<path fill="#7850bf" d="m6 4 9 3-3 12 6-3 3-12 7 3-5 21-9 1-3-4-8 2z"/><path stroke="#ffc857" stroke-width="3" d="m5 22 7-2m8 4 5-2"/>',
@@ -74,7 +74,10 @@ async function readProducts() {
   if (!token) throw Error('Unlock Shop POS to load live prizes.');
   return rpc('pos_stock', {p_token:token});
 }
-async function readPool() {return buildPrizePool(await readProducts());}
+async function readPool() {
+  const products=await readProducts();
+  return buildPrizePool(products,demo||(Array.isArray(products)&&products.some(p=>p.gacha_prize_tiers===2)));
+}
 
 function prizePhoto(item) {
   const photoCode = (demo && demoPhotos.get(item.code)) || item.original_code || item.code;
@@ -101,7 +104,7 @@ function illustration(category) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 32 32');
   svg.setAttribute('aria-hidden','true');
-  svg.innerHTML = icons[category];
+  svg.innerHTML = icons[category==='set'?'grand':category];
   return svg;
 }
 

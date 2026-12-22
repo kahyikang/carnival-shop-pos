@@ -34,11 +34,11 @@ On Windows PowerShell, if scripts are disabled, use `npm.cmd test` and `npm.cmd 
 
 ### Preview the Gacha Machine
 
-Run `npm.cmd run start:demo` and open http://127.0.0.1:8000/gacha.html. The demo has fictional stock for all six prize categories.
+Run `npm.cmd run start:demo` and open http://127.0.0.1:8000/gacha.html. The demo has fictional stock for all prize tiers.
 
 In the live POS, open the shop and choose **Gacha Machine**. It opens on the same site and uses the existing shop session to read stock. A direct visit without an active session offers a link to unlock the shop first. The game uses stock reads only. The cashier uses the existing Gacha mode to record the awarded code and the RM5 sale separately.
 
-Category odds are 0.5% set, 1% scarf, 68.5% badge, and 10% each tattoo sticker, wristband and bag. Active, in-stock items in Sets and Scarves can participate once their price is confirmed and any pending hold is cleared. Ordinary prizes must cost RM6. The machine refreshes capsules and product photos every eight seconds while visible and idle, and rechecks stock before each draw. The machine pauses when stock cannot be read or any of the six pools is empty.
+After [migration 018](db/migrations/018_gacha_grand_prize.sql), the odds in both games are 0.5% for the RM80 item `10-F01`, 1% for other RM30 or RM40 Sets, 2% for scarves, 66.5% for RM6 badges, and 10% each for tattoos, wristbands and bags. Prizes require active stock, a confirmed price and a cleared pending hold. Ordinary prizes must cost RM6. The machine refreshes capsules and product photos every eight seconds while visible and idle, and rechecks stock before each draw. If stock cannot be read or a prize tier is empty, draws pause to preserve the configured odds.
 
 The glass shows one capsule per eligible merchandise code in staggered rows. Capsule size follows the available space so each prize remains visible on smaller screens.
 

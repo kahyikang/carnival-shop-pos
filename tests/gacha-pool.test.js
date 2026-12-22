@@ -16,7 +16,7 @@ test('the reel lands on the selected prize and varies consecutive presentations'
 });
 
 test('each ticket boundary and exact prize distribution', () => {
-  const bounds = [[0,49,'grand'],[50,149,'scarf'],[150,6999,'badge'],
+  const bounds = [[0,49,'grand'],[50,149,'set'],[150,349,'scarf'],[350,6999,'badge'],
     [7000,7999,'tattoo'],[8000,8999,'wristband'],[9000,9999,'bag']];
   for (const [first,last,id] of bounds) {
     assert.equal(prizeForTicket(first).id,id);
@@ -40,27 +40,39 @@ test('large sample uses the same category odds across different stock levels', (
   assert.ok(randomBelow(1)===0);
 });
 
-test('all sets with a confirmed price are grand prizes and respect stock holds', () => {
-  const [grand,scarf,badge]=demoProducts;
+test('Grand Prize is the RM80 10-F01 item, and other sets qualify at RM30 or RM40', () => {
+  const [set,scarf,badge]=demoProducts;
+  const grand=demoProducts.find(item=>item.code==='10-F01');
   for(const changes of [{stock:0},{active:false},{pending:true},{price_cents:null},{price_cents:800}]){
     assert.equal(prizeCategory({...badge,...changes}),null);
   }
   for(const changes of [{stock:0},{active:false},{pending:true},{price_cents:null},{price_cents:0}]){
     assert.equal(prizeCategory({...grand,...changes}),null);
   }
-  assert.equal(prizeCategory({...grand,code:'FICTIONAL-FOLDER-SET',price_cents:2500}),'grand');
-  assert.equal(prizeCategory({...grand,category:'Folders & posters'}),null);
-  const renamed={...grand,code:'RENAMED-SET',original_code:grand.code};
-  assert.equal(prizeCategory({...renamed,price_cents:4000}),'grand');
-  assert.equal(buildPrizePool([renamed]).get('grand')[0].original_code,grand.code);
+  assert.equal(prizeCategory(grand),'grand');
+  assert.equal(prizeCategory({...grand,category:'Sets',price_cents:4000}),null);
+  assert.equal(prizeCategory({...set,price_cents:2500}),null);
+  assert.equal(prizeCategory({...set,price_cents:8000}),null);
+  assert.equal(prizeCategory({...set,category:'Folders & posters'}),null);
+  const renamed={...set,code:'RENAMED-SET',original_code:set.code};
+  assert.equal(prizeCategory(renamed),'set');
+  assert.equal(prizeCategory({...renamed,price_cents:4000}),'set');
+  assert.equal(buildPrizePool([renamed]).get('set')[0].original_code,set.code);
   assert.equal(prizeCategory(scarf),'scarf');
   assert.equal(prizeCategory({...badge,name:'Button badge or brooch'}),'badge');
+});
+
+test('the old prize pool stays playable before the live migration',()=>{
+  const pool=buildPrizePool(demoProducts,false);
+  assert.equal(missingPrizes(pool).length,0);
+  assert.equal(drawPrize(pool,()=>0).code,'2016-P02');
+  assert.equal(drawPrize(pool,limit=>limit===10000?50:0).category,'scarf');
 });
 
 test('category is selected once, then one product uniformly within that pool', () => {
   const pool=buildPrizePool(demoProducts);
   const calls=[];
-  const result=drawPrize(pool,limit=>{calls.push(limit);return calls.length===1?150:1;});
+  const result=drawPrize(pool,limit=>{calls.push(limit);return calls.length===1?350:1;});
   assert.deepEqual(calls,[10000,2]);
   assert.equal(result.code,'DEMO-B02');
   pool.set('scarf',[]);

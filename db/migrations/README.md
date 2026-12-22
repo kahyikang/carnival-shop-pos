@@ -275,3 +275,9 @@ select to_regclass('pos_private.products_product_id_idx') is not null as item_id
 ```
 
 Expect both values to be true. A migration error rolls back the transaction. If code reuse must be paused after deployment, stop renames and keep the checkout guard, item identities, and existing sales records. Restoring the old frontend alone leaves old tabs unable to sell reassigned codes.
+
+## Grand Prize and revised Gacha odds
+
+[Migration 018](018_gacha_grand_prize.sql) follows migration 017. It lets both checkout endpoints record `10-F01` as an awarded prize when its selling price is RM80, even if it is categorized outside Sets. Stock, prices, and existing sale records require no data updates from this script. The new frontend uses the existing odds until Supabase reports support for the new tiers.
+
+After approval, verify `10-F01` is the intended set, has a selling price of RM80 and is active, in stock and cleared for sale. Apply the full script in Supabase SQL Editor, then refresh open Gacha and POS tabs. If the item or any other required tier is unavailable, draws pause rather than redistributing its odds. Previously awarded prizes can still be recorded through the existing workflow.
