@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizeCategory, prizeForTicket, prizes, randomBelow} from '../docs/gacha-pool.js';
+import {createReel} from '../docs/gacha-reel.js';
+
+test('the reel lands on the selected prize and varies consecutive presentations',()=>{
+  const pool=buildPrizePool(demoProducts);
+  const winner=pool.get('grand')[0],items=[...pool.values()].flat();
+  const first=createReel(items,winner,()=>0);
+  const second=createReel(items,winner,()=>0,first.cards.map(item=>item.code));
+  for(const {cards,stop} of [first,second]){
+    assert.equal(cards[stop],winner);
+    assert.equal(cards.filter(item=>item.code===winner.code).length,1);
+  }
+  assert.notEqual(first.cards[3].code,second.cards[3].code);
+});
 
 test('each ticket boundary and exact prize distribution', () => {
   const bounds = [[0,49,'grand'],[50,149,'scarf'],[150,6999,'badge'],

@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#081b4e">
   <title>Gacha Machine · Carnival Shop</title>
-  <link rel="stylesheet" href="./gacha.css?v=larger-capsules">
+  <link rel="stylesheet" href="./gacha.css?v=anywhere-door">
+  <link rel="stylesheet" href="./gacha-door.css?v=1">
 </head>
 <body>
   <main class="arcade" id="arcade">
     <header class="bar">
       <a id="posLink" href="./index.html">‹ Shop POS</a>
+      <a class="game-link" id="gameLink" href="./gacha.html?game=door">Anywhere Door</a>
       <div class="controls">
         <button id="refresh" type="button">Refresh stock</button>
         <button id="sound" type="button" aria-pressed="false">Sound off</button>
@@ -43,10 +45,19 @@
           <div class="jaw left"></div><div class="jaw right"></div>
           <div id="carried"></div>
         </div>
+        <div id="doorStage" class="door-stage" hidden aria-hidden="true">
+          <div class="door-camera"><div class="door-frame">
+            <img class="door-leaf" src="./assets/gacha/door.png" alt="" loading="lazy">
+          </div></div>
+        </div>
+        <div id="doorReel" class="door-reel" hidden aria-hidden="true">
+          <div id="reelWindow" class="reel-window"><div id="reelTrack" class="reel-track"></div></div>
+        </div>
         <div id="confetti" class="confetti" aria-hidden="true"></div>
         <section class="result" id="result" aria-live="polite" hidden>
           <h2 id="prizeTitle"></h2>
           <div class="reveal-capsule"><div id="prizeImage" class="prize-image"></div><div class="shell top-shell"></div><div class="shell lower-shell"></div></div>
+          <div id="prizeStars" class="prize-stars" hidden></div>
           <strong id="prizeName"></strong>
           <p><code id="prizeCode"></code> <span id="prizeCategory"></span></p>
         </section>
@@ -63,6 +74,6 @@
     </section>
   </main>
   <script src="./config.js"></script>
-  <script type="module" src="./gacha.js?v=larger-capsules"></script>
+  <script type="module" src="./gacha.js?v=anywhere-door"></script>
 </body>
 </html>

@@ -42,6 +42,8 @@ Category odds are 0.5% set, 1% scarf, 68.5% badge, and 10% each tattoo sticker, 
 
 The glass shows one capsule per eligible merchandise code in staggered rows. Capsule size follows the available space so each prize remains visible on smaller screens.
 
+Select **Anywhere Door** on the Gacha page to open the door and spin the prize reel. The reel uses the same stock, draw odds and saved award as the claw. It slows over five seconds to the drawn item. Badges reveal two stars, tattoos, wristbands and bags three, scarves four, and badge sets five.
+
 Local browser checks cover the responsive machine, fullscreen, stock failures, prize reveal, keeping the same prize after reload, and use of the stock-reading RPC only.
 
 For a database-backed Admin and cashier preview with fictional inventory:

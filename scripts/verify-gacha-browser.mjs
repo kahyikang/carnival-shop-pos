@@ -229,9 +229,49 @@ try {
   await evaluate("window.prizeCodeOverride='RESTORED-SET'");
   await waitFor("document.getElementById('prizeCode').textContent==='RESTORED-SET'",12000);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('gachaAward:'+location.origin)).product_id"),'00000000-0000-4000-8000-000000000017');
+  await click('#next');
+  await navigate('/gacha.html?mock=1&game=door');
+  await waitFor("document.getElementById('start').disabled===false");
+  await browser.media([{name:'prefers-reduced-motion',value:'no-preference'}]);
+  assert.equal(await evaluate("document.getElementById('machineTitle').textContent"),'Anywhere Door');
+  assert.equal(await evaluate("document.getElementById('doorStage').hidden"),false);
+  await evaluate("window.doorStart=performance.now();document.getElementById('start').click()");
+  await waitFor("document.querySelector('.door-leaf').getAnimations().length>0");
+  await waitFor("document.getElementById('reelTrack').getAnimations().length>0");
+  await waitFor("!document.getElementById('result').hidden",11000);
+  assert.ok(await evaluate("performance.now()-window.doorStart>=5900"));
+  assert.equal(await evaluate("document.getElementById('prizeStars').getAttribute('aria-label')"),'5 stars out of 5');
+  assert.equal(await evaluate("document.querySelectorAll('#prizeStars span').length"),5);
+  const firstReel=await evaluate("[...document.getElementById('reelTrack').children].map(card=>card.dataset.code)");
+  for(const width of [1440,768,390,320]){
+    await viewport(width);
+    const centered=await evaluate(`(() => {
+      const reel=document.getElementById('reelWindow').getBoundingClientRect();
+      const card=document.querySelector('.reel-card.is-winner');
+      const bounds=card.getBoundingClientRect();
+      return card.dataset.code===document.getElementById('prizeCode').textContent&&
+        Math.abs((reel.left+reel.right-bounds.left-bounds.right)/2)<1;
+    })()`);
+    assert.equal(centered,true,'Prize card should stay centered at '+width+'px');
+    await noOverflow('Anywhere Door result '+width);
+    await snapshot('door-result-'+width);
+  }
+  await click('#next');
+  await waitFor("document.getElementById('start').disabled===false");
+  await browser.media([{name:'prefers-reduced-motion',value:'reduce'}]);
+  await click('#start');
+  await waitFor("!document.getElementById('result').hidden");
+  assert.notDeepEqual(await evaluate("[...document.getElementById('reelTrack').children].map(card=>card.dataset.code)"),firstReel);
+  await browser.reload();
+  await waitFor("!document.getElementById('result').hidden");
+  assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
+  assert.equal(await evaluate("document.querySelectorAll('#prizeStars span').length"),5);
+  await click('#gameLink');
+  await waitFor("document.getElementById('machineTitle').textContent==='Gacha Claw' && !document.getElementById('result').hidden");
+  assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
   assert.deepEqual(browser.blocked,[]);
   assert.deepEqual(browser.errors,[]);
-  console.log('Gacha browser passed: packed capsules at four screen sizes, live stock and photo updates, fullscreen, single draw, matching animation, reload, reset, missing stock, recovery and read-only RPCs.');
+  console.log('Gacha browser passed: stock updates, claw capture, Anywhere Door animation, centered prize cards, stars, responsive layouts and shared award recovery.');
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

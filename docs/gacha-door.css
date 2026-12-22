@@ -1,0 +1,138 @@
+.game-link{
+  padding:7px 12px;
+  border:1px solid #eac1f6;
+  border-radius:999px;
+  background:#4e316d;
+}
+
+[data-game="door"] .glass{
+  background:
+    radial-gradient(ellipse at 50% 46%,#ed94c86b 0,transparent 50%),
+    radial-gradient(ellipse at 50% 38%,#304c8b,#0b1742 75%);
+}
+[data-game="door"] :is(.rail,.portal,.side-decals,.capsules,.claw,.joystick,.shell){display:none}
+[data-game="door"] .play-controls{grid-template-columns:1fr;width:min(100%,220px)}
+
+.door-stage{
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+}
+.door-camera{
+  display:grid;
+  place-items:center;
+  width:min(72%,330px);
+  height:88%;
+}
+.door-frame{
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:auto;
+  height:100%;
+  aspect-ratio:3 / 5;
+  perspective:650px;
+  border-radius:16px;
+  background:radial-gradient(ellipse,#fff6d9 4%,#f5a9e5 32%,#835be7 55%,transparent 70%);
+  box-shadow:0 0 55px #ff8ad773;
+}
+.door-leaf{
+  position:absolute;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  transform-origin:left center;
+  filter:drop-shadow(0 9px 10px #230524a6);
+}
+
+.door-reel{
+  position:absolute;
+  inset:0;
+  display:grid;
+  align-content:start;
+  padding-top:clamp(45px,11svh,125px);
+  background:radial-gradient(ellipse at 50% 34%,#455ea2,#152554 64%,#0c1737);
+}
+.reel-window{
+  --card-width:clamp(72px,20cqw,150px);
+  --card-gap:clamp(5px,1.1cqw,12px);
+  position:relative;
+  container-type:inline-size;
+  overflow:hidden;
+  padding:13px 0;
+  border-block:2px solid #b4c6f6;
+  background:#0c1a43;
+  box-shadow:0 0 28px #9caaff4f;
+}
+.reel-window::before,.reel-window::after{
+  position:absolute;
+  content:"";
+  pointer-events:none;
+  z-index:2;
+}
+.reel-window::before{
+  inset:0;
+  background:linear-gradient(90deg,#060e29b5,transparent 19% 81%,#060e29b5);
+}
+.reel-window::after{
+  inset:0 auto;
+  left:50%;
+  width:2px;
+  transform:translateX(-50%);
+  background:linear-gradient(var(--gold) 0 10%,transparent 10% 90%,var(--gold) 90%);
+}
+.reel-track{display:flex;gap:var(--card-gap);width:max-content}
+.reel-card{
+  --shell:#f29bc4;
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:5px;
+  flex:0 0 var(--card-width);
+  width:var(--card-width);
+  height:clamp(91px,22cqw,174px);
+  padding:6px;
+  border:2px solid var(--shell);
+  border-radius:10px;
+  color:#fff;
+  background:linear-gradient(145deg,#273d71,#172447);
+  text-align:center;
+}
+.reel-card-art{
+  display:grid;
+  place-items:center;
+  min-height:0;
+  overflow:hidden;
+  border-radius:5px;
+  background:#f1f6ff;
+}
+.reel-card-art :is(img,svg){display:block;width:88%;height:88%;object-fit:contain}
+.reel-card strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(.63rem,1.8cqw,.95rem)}
+.reel-card.is-winner{border-color:#ffea8e;box-shadow:0 0 16px #ffe1769e;background:#5a433a}
+
+[data-game="door"] .result{gap:5px}
+[data-game="door"] .glass:has(.door-reel:not([hidden])) .result{
+  inset:auto 7% 10px;
+  padding:8px;
+}
+[data-game="door"] .glass:has(.door-reel:not([hidden])) .reveal-capsule{display:none}
+[data-game="door"] .glass:has(.door-reel:not([hidden])) .result h2{font-size:clamp(1rem,3.3vw,1.65rem)}
+.prize-stars{
+  display:flex;
+  gap:4px;
+  color:var(--gold);
+  font-size:clamp(1.25rem,4.4vw,2rem);
+  line-height:1.1;
+  text-shadow:0 0 12px #ffbf6399;
+}
+.celebrating .prize-stars span{animation:prize-star .44s var(--star-delay) both}
+@keyframes prize-star{
+  0%{opacity:0;transform:translateY(12px) scale(.35)}
+  70%{transform:translateY(-2px) scale(1.2)}
+  100%{opacity:1;transform:none}
+}
+@media(max-width:640px){
+  .door-reel{padding-top:58px}
+  [data-game="door"] .glass:has(.door-reel:not([hidden])) .result{inset-inline:8px}
+}

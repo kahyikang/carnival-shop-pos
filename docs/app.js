@@ -338,7 +338,7 @@ $('salesCsv').onclick=async()=>{
 };
 document.querySelector('.tabs').onclick=async e=>{let b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));for(let id of ['checkout','inventory','sales','reports'])$(id).classList.toggle('hidden',id!==b.dataset.tab);if(b.dataset.tab==='sales'||b.dataset.tab==='reports')await loadSales();if(b.dataset.tab==='inventory')await refreshStock(true)};
 $('refreshReports').onclick=async()=>{await refreshStock(true);await loadSales()};
-$('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';if(online&&new URLSearchParams(location.search).get('open')==='gacha'){location.replace('./gacha.html');return;}showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
+$('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await rpc('pos_login',{p_pin:$('pin').value});token=r.token;sessionStorage.setItem('posToken',token);$('pin').value='';const open=new URLSearchParams(location.search).get('open');if(online&&(open==='gacha'||open==='gacha-door')){location.replace('./gacha.html'+(open==='gacha-door'?'?game=door':''));return;}showApp();await refreshStock(true);await loadSales()}catch(err){$('gateError').textContent=err.message}};
 $('logout').onclick=async()=>{try{await rpc('pos_logout',{p_token:token})}finally{lock()}};
 if(online&&!token)lock();else{showApp();await refreshStock(true);await loadSales();}
 window.addEventListener('focus',syncOrderDate);

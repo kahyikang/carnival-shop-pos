@@ -1,11 +1,14 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=packed-capsules';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=packed-capsules';
+import {createDoorGame} from './gacha-reel.js?v=1';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
-const demo = config.localDemo === true || new URLSearchParams(location.search).get('demo') === '1';
+const page=new URL(location.href);
+const demo = config.localDemo === true || page.searchParams.get('demo') === '1';
+const door=page.searchParams.get('game')==='door';
 const rpc = createRpc(config);
 const images = createProductImages(rpc,()=>sessionStorage.getItem('posToken'));
 const storageKey = 'gachaAward:' + (demo ? 'demo' : config.supabaseUrl ?? 'unconfigured');
@@ -35,6 +38,20 @@ let audio;
 // The new POS tab inherits the existing same-origin tab session. Sever the opener afterward.
 window.opener = null;
 if (demo) $('posLink').href = './index.html?demo=1';
+const doorGame=door?createDoorGame({
+  stage:$('doorStage'),reel:$('doorReel'),track:$('reelTrack'),stars:$('prizeStars'),
+  artwork,random:randomBelow,reducedMotion,
+}):null;
+if(door){
+  $('arcade').dataset.game='door';
+  $('machineTitle').textContent='Anywhere Door';
+  document.title='Anywhere Door · Carnival Shop';
+  $('unlock').href='./index.html?open=gacha-door';
+  $('gameLink').textContent='Gacha Claw';
+  page.searchParams.delete('game');
+  doorGame.reset();
+}else page.searchParams.set('game','door');
+$('gameLink').href='./gacha.html'+page.search;
 $('fullscreen').disabled = !document.fullscreenEnabled;
 
 function setPhase(next, status = '', error = false) {
@@ -139,6 +156,7 @@ function layoutCapsules() {
 }
 
 function renderCapsules(pool) {
+  if (doorGame) return;
   const snapshot = JSON.stringify([...pool.values()]);
   if (snapshot === renderedPool) return;
   renderedPool = snapshot;
@@ -321,6 +339,7 @@ function reveal(item, animate = true) {
   $('prizeName').textContent=item.name;
   $('prizeCode').textContent=item.code;
   $('prizeCategory').textContent=category.label;
+  doorGame?.showStars(item);
   $('result').hidden=false;
   $('carried').replaceChildren();
   setPhase('result',demo?'Demo mode':'');
@@ -353,6 +372,7 @@ async function refreshAward() {
       $('result').dataset.code=updated.code;
       $('prizeCode').textContent=updated.code;
       $('prizeImage').replaceChildren(artwork(updated));
+      doorGame?.updateWinner(updated);
       currentAward=updated;
     }
   } catch {
@@ -372,16 +392,20 @@ async function start() {
     const award = drawPrize(pool);
     sessionStorage.setItem(storageKey,JSON.stringify(award));
     selected = award;
-    renderCapsules(pool);
-    renderedPool = undefined; // The animation removes the caught capsule from the pile.
     tones([392,494,587]);
-    await catchCapsule(selected);
+    if(doorGame)await doorGame.roll(pool,selected);
+    else {
+      renderCapsules(pool);
+      renderedPool = undefined; // The animation removes the caught capsule from the pile.
+      await catchCapsule(selected);
+    }
   } catch (error) {
     if (!selected) {
       clearCapsules();
       setPhase('blocked','Roll paused. '+error.message,true);
       return;
     }
+    doorGame?.reset();
     $('glass').dataset.animationError=error.message;
   }
   reveal(selected);
@@ -397,6 +421,7 @@ $('next').onclick = async () => {
   currentAward=undefined;
   $('result').hidden=true;
   $('confetti').replaceChildren();
+  doorGame?.reset();
   for (const animation of $('claw').getAnimations()) animation.cancel();
   Object.assign($('claw').style,{left:'',top:''});
   delete $('claw').dataset.target;
@@ -429,7 +454,7 @@ document.addEventListener('fullscreenchange',()=>{
 
 try {
   loadCabinetDecals();
-  new ResizeObserver(()=>{if (phase!=='rolling') layoutCapsules();}).observe($('capsules'));
+  if(!doorGame)new ResizeObserver(()=>{if (phase!=='rolling') layoutCapsules();}).observe($('capsules'));
   const saved=JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
   if (saved) {
     if (!prizes.some(prize=>prize.id===saved.category)||typeof saved.code!=='string'||typeof saved.name!=='string') throw Error();
