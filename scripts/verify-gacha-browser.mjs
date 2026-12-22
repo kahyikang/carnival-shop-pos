@@ -43,17 +43,26 @@ try {
         const name=new URL(url).pathname.split('/').at(-1);
         window.calls.push(name);
         if(JSON.parse(options.body).p_token!=='fictional-shop')throw Error('Unexpected request');
-        const useUploads=window.useUploadedPhotos;
-        if(name==='pos_item_photo'&&useUploads){
-          return Response.json(${JSON.stringify(readFileSync(new URL('../docs/item-photos/2016-P02.jpg',import.meta.url)).toString('base64'))});
+        const photoRevision=window.photoRevision;
+        if(name==='pos_item_photo'&&photoRevision){
+          const photos=${JSON.stringify(['2016-P02','2014-B04'].map(code=>readFileSync(new URL('../docs/item-photos/'+code+'.jpg',import.meta.url)).toString('base64')))};
+          return Response.json(photos[photoRevision-1]);
         }
         if(name!=='pos_stock')throw Error('Unexpected request');
         if(window.poolMode==='offline')throw Error('Fictional network failure');
         const products=${JSON.stringify(demoProducts)};
-        if(useUploads)products[0].photo_revision=1;
+        if(photoRevision)products[0].photo_revision=photoRevision;
         products.push(...Array.from({length:65},(_,i)=>({
           code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,
         })));
+        if(window.inventoryUpdate){
+          Object.assign(products[0],{original_code:'2016-P02',code:'RENAMED-SET'});
+          Object.assign(products[2],{stock:0});
+          Object.assign(products[3],{active:false});
+          Object.assign(products[7],{pending:true});
+          Object.assign(products[8],{price_cents:null});
+          products.push({code:'2014-B04',name:'Newly available badge',category:'Badges',price_cents:600,stock:1,active:true});
+        }
         return Response.json(window.poolMode==='missing'?products.filter(p=>p.category!=='Scarves'):products);
       };
       crypto.getRandomValues=sample=>{sample[0]=0;return sample;};
@@ -140,7 +149,7 @@ try {
       if(carried)window.capsuleSteps.carried=new URL(carried.src).pathname;
       if(released)window.capsuleSteps.released=new URL(released.src).pathname;
     }).observe(document.getElementById('glass'),{childList:true,subtree:true});`);
-  await evaluate("for(let i=0;i<15;i++)document.getElementById('start').click()");
+  const callsBeforeDraw=await evaluate("(() => {const count=window.calls.length;for(let i=0;i<15;i++)document.getElementById('start').click();return count})()");
   assert.equal(await evaluate("document.getElementById('stockStatus').textContent"),'');
   await waitFor("document.getElementById('claw').dataset.target==='2016-P02'");
   assert.equal(await evaluate("document.getElementById('start').disabled"),true);
@@ -153,7 +162,7 @@ try {
   assert.equal(await evaluate("new URL(document.querySelector('#prizeImage img').src).pathname"),'/item-photos/2016-P02.jpg');
   assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
   assert.match(await evaluate("document.getElementById('prizeTitle').textContent"),/GRAND PRIZE/);
-  assert.deepEqual(await evaluate('window.calls'),['pos_stock','pos_stock']);
+  assert.deepEqual(await evaluate('window.calls.slice('+callsBeforeDraw+')'),['pos_stock']);
   await snapshot('grand-prize');
   await browser.reload();
   await waitFor("document.getElementById('result')?.hidden===false");
@@ -182,20 +191,33 @@ try {
   }
   await click('#next');
   await waitFor("document.getElementById('start')?.disabled===false");
-  assert.deepEqual(await evaluate('window.calls'),['pos_stock']);
+  assert.equal(await evaluate('window.calls.at(-1)'), 'pos_stock');
   await evaluate("window.poolMode='missing';document.getElementById('start').click()");
   await waitFor("document.getElementById('stockStatus').textContent.includes('Scarf')");
   assert.equal(await evaluate("document.getElementById('start').disabled"),true);
   await evaluate("window.poolMode='offline';document.getElementById('refresh').click()");
   await waitFor("document.getElementById('stockStatus').textContent.includes('Inventory unavailable')");
   assert.equal(await evaluate("document.getElementById('start').disabled"),true);
-  assert.deepEqual(await evaluate('window.calls'),['pos_stock','pos_stock','pos_stock']);
-  await evaluate("window.poolMode='ready';window.useUploadedPhotos=true;document.getElementById('refresh').click()");
-  await waitFor("document.querySelector('#capsules [data-code=\"2016-P02\"] img')?.src.startsWith('data:image/jpeg;base64,')");
+  assert.equal(await evaluate("document.querySelectorAll('#capsules .capsule').length"),0);
+  await evaluate("window.poolMode='ready';window.photoRevision=1;");
+  // Recovery and subsequent stock updates happen without clicking Refresh stock.
+  await waitFor("document.querySelector('#capsules [data-code=\"2016-P02\"] img')?.src.startsWith('data:image/jpeg;base64,')",12000);
   assert.deepEqual(await evaluate('window.calls.slice(-2)'),['pos_stock','pos_item_photo']);
+  const initialImage=await evaluate("document.querySelector('#capsules [data-code=\"2016-P02\"] img').src");
+  await evaluate("window.inventoryUpdate=true;window.photoRevision=2;");
+  await waitFor("document.querySelector('#capsules [data-code=\"RENAMED-SET\"] img')?.naturalWidth>0",12000);
+  assert.notEqual(await evaluate("document.querySelector('#capsules [data-code=\"RENAMED-SET\"] img').src"),initialImage);
+  await waitFor("document.querySelector('#capsules [data-code=\"2014-B04\"] img')?.naturalWidth>0");
+  for(const unavailable of ['2016-P02','DEMO-B01','DEMO-B02','TEST-GACHA-0','TEST-GACHA-1']){
+    assert.equal(await evaluate("document.querySelector('#capsules [data-code=\""+unavailable+"\"]')"),null);
+  }
+  const steadyReads=await evaluate("window.steadyCapsule=document.querySelector('#capsules [data-code=\"RENAMED-SET\"]');window.calls.length");
+  await waitFor('window.calls.length>'+steadyReads,12000);
+  assert.equal(await evaluate("window.steadyCapsule===document.querySelector('#capsules [data-code=\"RENAMED-SET\"]')"),true);
+  assert.ok(await evaluate("window.calls.every(name=>['pos_stock','pos_item_photo'].includes(name))"));
   assert.deepEqual(browser.blocked,[]);
   assert.deepEqual(browser.errors,[]);
-  console.log('Gacha browser passed: demo, responsive layouts, fullscreen, single draw, matching animation, reload, reset, missing stock, offline and read-only RPCs.');
+  console.log('Gacha browser passed: live capsule and photo updates, responsive layouts, fullscreen, single draw, matching animation, reload, reset, missing stock, recovery and read-only RPCs.');
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

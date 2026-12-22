@@ -15,6 +15,7 @@ const demoPhotos = new Map([
   ['DEMO-T01','TS-FLAG'], ['DEMO-W01','2017-W01'], ['DEMO-G01','2019-G01'],
 ]);
 const catchTiming = {sweep:2300, descend:1350, grip:380, lift:2200, release:770};
+const stockRefreshMs = 8000;
 const icons = {
   grand:'<path fill="#d18b12" d="M4 9h24v20H4z"/><path fill="#ffe082" d="M3 5h26v8H3z"/><path stroke="#a34d2c" stroke-width="3" d="M16 5v24m-12-12h24"/>',
   scarf:'<path fill="#7850bf" d="m6 4 9 3-3 12 6-3 3-12 7 3-5 21-9 1-3-4-8 2z"/><path stroke="#ffc857" stroke-width="3" d="m5 22 7-2m8 4 5-2"/>',
@@ -24,6 +25,8 @@ const icons = {
   bag:'<path fill="#137966" d="m8 8 16 0 5 19H3z"/><path fill="none" stroke="#ffe27b" stroke-width="2" d="M11 10q5-10 10 0m-8 4h6"/>',
 };
 let phase = 'loading';
+let activeRefresh;
+let renderedPool;
 let sound = false;
 let audio;
 
@@ -62,12 +65,12 @@ function artwork(item) {
   if (url||item.photo_revision) {
     const image = new Image();
     image.alt = item.name;
-    if(url)image.src=url;
-    if(item.photo_revision)images.load(item.code,item.photo_revision).then(upload=>{
-      if(upload)image.src=upload;
-      else if(!url)image.replaceWith(illustration(item.category));
-    });
     image.addEventListener('error', () => image.replaceWith(illustration(item.category)), {once:true});
+    if(item.photo_revision)images.load(item.code,item.photo_revision).then(upload=>{
+      if(upload||url)image.src=upload||url;
+      else image.replaceWith(illustration(item.category));
+    });
+    else image.src=url;
     return image;
   }
   return illustration(item.category);
@@ -111,6 +114,9 @@ function scatterPosition(code, index) {
 }
 
 function renderCapsules(pool) {
+  const snapshot = JSON.stringify([...pool.values()]);
+  if (snapshot === renderedPool) return;
+  renderedPool = snapshot;
   const categories = [...pool.values()].filter(items=>items.length>0);
   const items = [];
   const rounds = Math.max(0,...categories.map(category=>category.length));
@@ -155,16 +161,32 @@ function poolReady(pool) {
   return true;
 }
 
-async function refresh() {
-  setPhase('loading');
+function clearCapsules() {
+  renderedPool = undefined;
+  $('capsules').replaceChildren();
+}
+
+async function refresh(quiet = false) {
+  if (activeRefresh) return;
+  if (!quiet) setPhase('loading');
+  const request = readPool();
+  activeRefresh = request;
   try {
-    const pool = await readPool();
+    const pool = await request;
+    if (activeRefresh !== request) return;
     renderCapsules(pool);
     if (poolReady(pool)) setPhase('ready',demo ? 'Demo mode' : '');
   } catch (error) {
-    $('capsules').replaceChildren();
+    if (activeRefresh !== request) return;
+    clearCapsules();
     setPhase('blocked','Inventory unavailable. '+error.message,true);
+  } finally {
+    if (activeRefresh === request) activeRefresh = undefined;
   }
+}
+
+function refreshVisibleStock() {
+  if (!document.hidden && (phase === 'ready' || phase === 'blocked')) refresh(true);
 }
 
 function tones(notes) {
@@ -292,6 +314,7 @@ function reveal(item, animate = true) {
 
 async function start() {
   if (phase !== 'ready') return;
+  activeRefresh = undefined;
   setPhase('rolling');
   if (sound) audio?.resume().catch(()=>{});
   let selected;
@@ -302,10 +325,12 @@ async function start() {
     sessionStorage.setItem(storageKey,JSON.stringify(award));
     selected = award;
     renderCapsules(pool);
+    renderedPool = undefined; // The animation removes the caught capsule from the pile.
     tones([392,494,587]);
     await catchCapsule(selected);
   } catch (error) {
     if (!selected) {
+      clearCapsules();
       setPhase('blocked','Roll paused. '+error.message,true);
       return;
     }
@@ -359,6 +384,11 @@ try {
     if (!prizes.some(prize=>prize.id===saved.category)||typeof saved.code!=='string'||typeof saved.name!=='string') throw Error();
     reveal(saved,false);
   } else refresh();
+  if (!demo) {
+    setInterval(refreshVisibleStock, stockRefreshMs);
+    document.addEventListener('visibilitychange', refreshVisibleStock);
+    window.addEventListener('pageshow', event => {if (event.persisted) refreshVisibleStock();});
+  }
 } catch {
   setPhase('blocked','Saved prize data is unavailable. Ask the operator to check the last award.',true);
   $('refresh').disabled=true;

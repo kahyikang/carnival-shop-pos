@@ -37,7 +37,7 @@ Run `npm.cmd run start:demo` and open http://127.0.0.1:8000/gacha.html. The demo
 
 In the live POS, open the shop and choose **Gacha Machine**. It opens on the same site and uses the existing shop session to read stock. A direct visit without an active session offers a link to unlock the shop first. The game uses stock reads only. The cashier uses the existing Gacha mode to record the awarded code and the RM5 sale separately.
 
-Category odds are 0.5% complete badge set, 1% scarf, 68.5% badge, and 10% each tattoo sticker, wristband and bag. Eligible RM30 complete sets without a folder or poster are identified by approved item code and must be in the Sets category. Scarves can participate at any confirmed price. Ordinary prizes must cost RM6. The machine pauses when stock cannot be read or any of the six pools is empty.
+Category odds are 0.5% complete badge set, 1% scarf, 68.5% badge, and 10% each tattoo sticker, wristband and bag. Eligible RM30 complete sets without a folder or poster are identified by approved item code and must be in the Sets category. Scarves can participate at any confirmed price. Ordinary prizes must cost RM6. The machine refreshes capsules and product photos every eight seconds while visible and idle, and rechecks stock before each draw. The machine pauses when stock cannot be read or any of the six pools is empty.
 
 Local browser checks cover the responsive machine, fullscreen, stock failures, prize reveal, keeping the same prize after reload, and use of the stock-reading RPC only.
 
