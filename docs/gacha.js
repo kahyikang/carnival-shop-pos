@@ -1,7 +1,7 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=merchandise-photos';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=edit-item-code';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
@@ -53,7 +53,7 @@ async function readPool() {
 }
 
 function prizePhoto(item) {
-  const photoCode = (demo && demoPhotos.get(item.code)) || item.code;
+  const photoCode = (demo && demoPhotos.get(item.code)) || item.original_code || item.code;
   return itemPhoto(photoCode);
 }
 

@@ -2,7 +2,7 @@ import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages,encodeProductImage,jpegUrl} from './product-images.js';
 import {money} from './pricing.js?v=custom-flash';
 import {createRpc} from './checkout.js';
-import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js';
+import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=edit-item-code';
 import {confirmAction} from './confirm-dialog.js?v=1';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,7 +12,7 @@ let shopToken=sessionStorage.getItem('posToken')||'',products=[],busy=false,edit
 let flashCampaign={mode:'off',buy_quantity:5,free_quantity:1,version:0};
 const images=createProductImages(rpc,()=>shopToken);
 function productPhoto(product) {
-  const url=itemPhoto(product.code);
+  const url=itemPhoto(product.original_code??product.code);
   return url||product.photo_revision ? '<img class="admin-photo"'+(url?' src="'+esc(url)+'"':'')+
     (product.photo_revision?' data-photo-code="'+esc(product.code)+'" data-photo-revision="'+product.photo_revision+'"':'')+' alt="" loading="lazy">'
     : '<span class="admin-photo photo-missing">No photo</span>';
@@ -306,18 +306,19 @@ function openProduct(product=null){
   if(frozen())return;editing=product;
   $('productForm').reset();$('productError').textContent='';
   selectedImage=null;$('productImageError').textContent='';
-  showImagePreview(product?itemPhoto(product.code):null);
+  showImagePreview(product?itemPhoto(product.original_code??product.code):null);
   if(product?.photo_revision)images.load(product.code,product.photo_revision).then(url=>{
     if(url&&editing===product&&!selectedImage)showImagePreview(url);
   });
   $('productHeading').textContent=product?'Edit merchandise':'Add merchandise';
-  $('productCode').readOnly=!!product;$('productCode').value=product?.code||'';
+  $('productCode').readOnly=!!product&&!Object.hasOwn(product,'original_code');
+  $('productCode').value=product?.code||'';
   $('productName').value=product?.name||'';$('productCategory').value=product?.category||'';$('productCollection').value=product?.collection||'';
   $('productPrice').value=product?.price_cents==null?'':product.price_cents/100;$('productCost').value=product?.cost_cents==null?'':product.cost_cents/100;
   $('productNote').value=product?.note||'';$('productPending').checked=product?product.pending:true;$('initialActive').checked=false;
   $('productStock').value=product?.stock??0;
   $('initialActiveLabel').classList.toggle('hidden',!!product);
-  $('productSummary').textContent=product?'On hand: '+product.stock+' · Opening stock: '+product.opening_stock+' · Version '+product.version+'. Item code and opening stock are fixed.':'New items start inactive and pending unless you explicitly change these settings. Blank price/cost means unconfirmed, never zero.';
+  $('productSummary').textContent=product?'On hand: '+product.stock+' · Opening stock: '+product.opening_stock+' · Version '+product.version:'New items start inactive and pending unless you explicitly change these settings. Blank price/cost means unconfirmed, never zero.';
   $('reloadProduct').classList.toggle('hidden',!product);
   $('productFlashEnabled').checked=product?.flash_price_cents!=null;
   $('productFlash').value=product?.flash_price_cents==null?'':(product.flash_price_cents/100).toFixed(2);
@@ -336,12 +337,17 @@ $('reloadProduct').onclick=async()=>{
     confirmLabel:'Reload product',cancelLabel:'Keep editing',destructive:true,
   }))return;
   if(!access.valid()||frozen()||editing?.code!==code)return;
-  try{await loadProducts();openProduct(products.find(p=>p.code===code))}catch(error){handleError(error)}
+  try{
+    await loadProducts();
+    const current=products.find(p=>p.code===code);
+    if(current)openProduct(current);
+    else{closeDialogs();notice('The item code changed on another device. Find the item in Merchandise and reopen it.',true);}
+  }catch(error){handleError(error)}
 };
 
 async function processResult(result){
   if(result.kind==='applied'){
-    closeDialogs();notice((actionNames[result.request.p_action]||'Saved')+' · '+result.request.p_code+' · On hand '+result.result.product.stock+'.');
+    closeDialogs();notice((actionNames[result.request.p_action]||'Saved')+' · '+result.result.product.code+' · On hand '+result.result.product.stock+'.');
   }else if(result.kind==='rejected'){
     $('productError').textContent=result.message;$('stockError').textContent=result.message;
     notice(result.message+(/changed on another device/i.test(result.message)?' Reload the latest values before saving again.':''),true);
@@ -357,10 +363,17 @@ async function runChange(request){
 }
 $('productForm').onsubmit=async event=>{
   event.preventDefault();if(frozen())return;
+  $('productError').textContent='';
   try{
     const imageRequest=selectedImage,itemBeforeSave=editing;
     const photo=imageRequest?await imageRequest:null;
     if(frozen()||!$('productDialog').open||editing!==itemBeforeSave||selectedImage!==imageRequest)return;
+    const code=$('productCode').value.trim();
+    if(!code)throw Error('Enter an item code.');
+    if(code!==editing?.code&&products.some(product=>product.code!==editing?.code&&product.code.toLowerCase()===code.toLowerCase())){
+      $('productCode').focus();
+      throw Error('Item code already exists.');
+    }
     const data={name:$('productName').value.trim(),category:$('productCategory').value.trim(),collection:$('productCollection').value.trim(),
       price_cents:inputCents($('productPrice').value),cost_cents:inputCents($('productCost').value),pending:$('productPending').checked,note:$('productNote').value,
       flash_price_cents:$('productFlashEnabled').checked?inputCents($('productFlash').value):null,buy5_enabled:$('productBuy5').checked};
@@ -373,8 +386,9 @@ $('productForm').onsubmit=async event=>{
     const stockChanged=editing&&stock!==editing.stock;
     if(!editing||stockChanged)data.stock=stock;
     if(!editing)data.active=$('initialActive').checked;
+    if(editing&&code!==editing.code)data.code=code;
     const reason=$('productReason').value.trim()||(stockChanged?'Stock quantity edited':editing?'Merchandise edited':'Merchandise created');
-    await runChange({p_id:crypto.randomUUID(),p_action:editing?'edit':'create',p_code:editing?.code||$('productCode').value.trim(),p_expected_version:editing?.version??null,p_data:data,p_reason:reason});
+    await runChange({p_id:crypto.randomUUID(),p_action:editing?'edit':'create',p_code:editing?.code??code,p_expected_version:editing?.version??null,p_data:data,p_reason:reason});
   }catch(error){$('productError').textContent=error.message}
 };
 function openAvailability(product){
@@ -396,7 +410,7 @@ $('retryAdmin').onclick=()=>runChange();
 $('checkAdmin').onclick=async()=>{if(busy||!access.valid())return;busy=true;drawProducts();try{const action=()=>operation.reconcile();await processResult(navigator.locks?await navigator.locks.request('carnival-admin:'+config.supabaseUrl,action):await action())}catch(error){handleError(error)}finally{busy=false;drawProducts();renderAccess()}};
 window.addEventListener('storage',event=>{if(event.key===operation.key&&!busy){try{operation.reload();drawProducts()}catch{operation.storageError='Saved changes cannot be read. Keep browser data and reconcile before starting a new change.';renderPending()}}});
 
-const historyFields={name:'Name',category:'Category',collection:'Collection',stock:'Stock',price_cents:'Selling price',cost_cents:'Unit cost',pending:'Pending',active:'Active',flash_price_cents:'Flash price',buy5_enabled:'Buy 5 Free 1',note:'Notes'};
+const historyFields={code:'Item code',name:'Name',category:'Category',collection:'Collection',stock:'Stock',price_cents:'Selling price',cost_cents:'Unit cost',pending:'Pending',active:'Active',flash_price_cents:'Flash price',buy5_enabled:'Buy 5 Free 1',note:'Notes'};
 function historyValue(key,value){if(value==null)return key==='cost_cents'?'Unknown':key==='price_cents'?'Unpriced':'Not set';if(key.endsWith('_cents'))return money(value);return typeof value==='boolean'?(value?'Yes':'No'):String(value)}
 async function loadHistory(){
   if(historyBusy||!access.valid())return;historyBusy=true;$('historyPrevious').disabled=true;$('historyNext').disabled=true;

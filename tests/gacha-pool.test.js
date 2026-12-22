@@ -38,6 +38,10 @@ test('eligible ordinary items, approved sets and scarves respect the stock holds
     assert.equal(prizeCategory({...grand,code,category:'Badges',price_cents:600}),null);
   }
   assert.equal(prizeCategory({...grand,code:'2016-P01 SET'}),null);
+  const renamed={...grand,code:'RENAMED-SET',original_code:grand.code};
+  assert.equal(prizeCategory(renamed),'grand');
+  assert.equal(prizeCategory({...renamed,price_cents:4000}),null);
+  assert.equal(buildPrizePool([renamed]).get('grand')[0].original_code,grand.code);
   assert.equal(prizeCategory({...grand,price_cents:4000}),null);
   assert.equal(prizeCategory(scarf),'scarf');
   assert.equal(prizeCategory({...badge,name:'Button badge or brooch'}),'badge');

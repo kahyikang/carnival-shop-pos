@@ -87,7 +87,15 @@ export class AdminOperation {
     this.pending=null;
     return {kind:result.status==='applied'?'applied':'rejected',result,request,message:result.error||'Change saved.'};
   }
-  confirmed(result){return result?.id===this.pending?.request.p_id&&(result.status==='rejected'&&typeof result.error==='string'&&result.code==='P0001'||result.status==='applied'&&result.action===this.pending.request.p_action&&result.product?.code===this.pending.request.p_code&&Number.isSafeInteger(result.product.stock)&&result.product.stock>=0&&Number.isSafeInteger(result.product.version)&&result.product.version>0)}
+  confirmed(result){
+    const request=this.pending?.request;
+    if(!request||result?.id!==request.p_id)return false;
+    if(result.status==='rejected')return typeof result.error==='string'&&result.code==='P0001';
+    const expectedCode=request.p_action==='edit'?request.p_data.code??request.p_code:request.p_code;
+    const product=result.product;
+    return result.status==='applied'&&result.action===request.p_action&&product?.code===expectedCode&&
+      Number.isSafeInteger(product.stock)&&product.stock>=0&&Number.isSafeInteger(product.version)&&product.version>0;
+  }
   async run(request){
     if(this.busy)return {kind:'busy'};
     this.busy=true;

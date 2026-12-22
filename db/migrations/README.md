@@ -219,3 +219,22 @@ select to_regprocedure(
 ```
 
 If the frontend needs to be reverted, switch to the previous frontend only after resolving dated pending checkouts. Keep the date column, dated RPC and saved transactions.
+
+## Edit merchandise item codes
+
+[Migration 014](014_edit_merchandise_code.sql) follows migration 013. It enables **Admin → Edit → Item code**. Supabase checks for case-insensitive duplicates across active and inactive merchandise. A retired code stays reserved so a stale checkout cannot buy a different item with that code. Sale receipts and exports keep the code recorded at checkout. Cancellation restores stock to the current code. Photos, promotion settings and inventory history follow the merchandise.
+
+After approval, take a database backup and apply the full script in Supabase SQL Editor during a quiet period. Pause checkout and resolve pending sales or unrecorded Gacha awards before changing a code. Cashiers should refresh and re-add the renamed item to any unsubmitted basket. Saved checkout retries keep their original request.
+
+Verify without changing merchandise or creating sales:
+
+```sql
+select to_regclass('pos_private.retired_item_codes') is not null as code_edit_schema,
+  position('original_code=r.original_code' in pg_get_functiondef(
+    'public.pos_admin_mutate(text,text,uuid,text,text,bigint,jsonb,text)'::regprocedure
+  )) > 0 as code_edit_enabled;
+select conrelid::regclass as linked_table, convalidated, confupdtype
+from pg_constraint where confrelid='pos_private.products'::regclass and contype='f';
+```
+
+Expect both values to be true, and the sale lines, movements, product changes and product photos links to be validated with update type `c` (cascade). If the script fails, its transaction rolls back. If the editor needs to be disabled after a successful migration, republish the previous Admin page while keeping the updated database, receipt snapshots and current product codes for cancellation and audit history.

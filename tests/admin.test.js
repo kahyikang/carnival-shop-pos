@@ -68,10 +68,15 @@ test('repeated save clicks send one administrator request',async()=>{
   const first=operation.run(request());assert.equal((await operation.run(request())).kind,'busy');finish();
   assert.equal((await first).kind,'applied');assert.equal(calls,1);assert.equal(operation.pending,null);
 });
-test('administrator retry after reload preserves its exact ID and request',async()=>{
+test('administrator code edit retry after reload preserves its exact ID and request',async()=>{
   const storage=new Storage(),sent=[];let first=true;
-  const send=async r=>{sent.push(r);if(first){first=false;throw Error('Lost response')}return applied(r)};
-  const original=request();assert.equal((await session({storage,send}).run(original)).kind,'uncertain');
+  const send=async r=>{
+    sent.push(r);
+    if(first){first=false;throw Error('Lost response')}
+    const result=applied(r);result.product.code=r.p_data.code;return result;
+  };
+  const original={...request(),p_action:'edit',p_data:{code:'NEW-CODE'}};
+  assert.equal((await session({storage,send}).run(original)).kind,'uncertain');
   assert.equal((await session({storage,send}).run()).kind,'applied');assert.deepEqual(sent,[original,original]);
 });
 test('unknown history or malformed responses never discard administrator recovery data',async()=>{

@@ -59,8 +59,8 @@ async function refreshStock(silent=false){
 }
 function lines(){return [...cart].map(([code,qty])=>({...products.find(p=>p.code===code),qty})).filter(p=>p.code);}
 function eligiblePrize(p){return(p.price_cents===600&&['Badges','Tattoo stickers','Wristbands','Bags'].includes(p.category))||['Sets','Scarves'].includes(p.category)}
-function photoMarkup({code,photo_revision:revision}, thumbnail=false){
- const url=itemPhoto(code);
+function photoMarkup({code,original_code,photo_revision:revision}, thumbnail=false){
+ const url=itemPhoto(original_code??code);
  const className=thumbnail?'order-photo':'catalog-photo';
  if(!url&&!revision)return '<span class="'+className+' photo-missing" aria-hidden="true">'+(thumbnail?'—':'No photo')+'</span>';
  return '<img class="'+className+'"'+(url?' src="'+esc(url)+'"':'')+

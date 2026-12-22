@@ -65,7 +65,7 @@ try{
   assert.equal(row.photo_revision,1);
   assert.equal(await evaluate("[...document.getElementById('categoryChoices').options].some(option=>option.value==='New category')"),true);
   assert.equal(await evaluate("[...document.getElementById('collectionChoices').options].some(option=>option.value==='2028')"),true);
-  await click(action('UI-NEW','edit'));assert.equal(await evaluate("document.getElementById('productCode').readOnly"),true);
+  await click(action('UI-NEW','edit'));assert.equal(await evaluate("document.getElementById('productCode').readOnly"),false);
   await fill({productName:'Unsaved name'});
   await click('#reloadProduct');
   await evaluate(`new Promise(resolve=>{
@@ -257,6 +257,18 @@ try{
   assert.equal((await sqlRow('DEMO-B01')).photo_revision,2);
   await waitFor("document.querySelector('[data-product=\"DEMO-B01\"] img')?.src.startsWith('data:image/jpeg;base64,')");
 
+  await click(action('UI-NEW','edit'));
+  await fill({productCode:'  demo-b01  '});await submit('productForm');
+  await waitFor("document.getElementById('productError').textContent.includes('Item code already exists')");
+  assert.ok(await sqlRow('UI-NEW'));
+  await fill({productCode:'UI-RENAMED'});await submit('productForm');
+  await waitFor("!document.getElementById('productDialog').open && document.querySelector('[data-product=\"UI-RENAMED\"]')");
+  await click(action('UI-RENAMED','history'));
+  await waitFor("document.getElementById('historyEntries').textContent.includes('UI-NEW → UI-RENAMED')");
+  await click('#historyDialog [data-close]');
+  assert.equal((await sqlRow('UI-RENAMED')).photo_revision,1);
+  checks.push('Admin blocks case-insensitive duplicates, renames merchandise and shows the original code in history');
+
   await preview.database.owner.query("update pos_private.admin_sessions set expires_at=now()-interval '1 second'");
   await click('#refreshAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");await unlock();
   await click('#lockAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");
@@ -269,9 +281,9 @@ try{
   await click('.product[data-code="DEMO-B01"]');
   await waitFor("document.querySelector('#cartLines img')?.src.startsWith('data:image/jpeg;base64,')");
   await click('[data-tab="inventory"]');
-  await waitFor("document.querySelector('#stockRows img[data-photo-code=\"UI-NEW\"]')?.src.startsWith('data:image/jpeg;base64,')");
+  await waitFor("document.querySelector('#stockRows img[data-photo-code=\"UI-RENAMED\"]')?.src.startsWith('data:image/jpeg;base64,')");
   checks.push('Admin creates and replaces photos, and checkout, order and inventory load the uploaded JPEG');
-  assert.equal(await evaluate("document.querySelector('[data-code=\"UI-NEW\"]')===null"),true);
+  assert.equal(await evaluate("document.querySelector('[data-code=\"UI-RENAMED\"]')===null"),true);
   assert.equal(await evaluate("document.getElementById('promo').value"),'none');
   assert.equal(await evaluate("document.querySelector('#approvePromotion')===null"),true);
   checks.push('cashier still opens normally with simple promotions and hidden inactive inventory');

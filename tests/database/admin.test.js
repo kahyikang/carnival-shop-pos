@@ -335,5 +335,50 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     const datedRecord=(await db.rpc('pos_sales',{p_token:shopToken})).find(sale=>sale.id===offCamp.p_id);
     assert.deepEqual([datedRecord.camp_day,datedRecord.order_date],[0,'2027-01-15']);
     assert.equal((await db.rpc('pos_checkout',{...historic,p_token:shopToken})).id,historic.p_id);
+
+    const codeMigration=await readFile(new URL('../../db/migrations/014_edit_merchandise_code.sql',import.meta.url),'utf8');
+    await owner.query(codeMigration);await owner.query(codeMigration);
+    const rename={...editStock,p_id:crypto.randomUUID(),p_expected_version:saved.product.version+1,
+      p_data:{code:'FICTIONAL-NEW-CODE',stock:6},p_reason:'Fictional item code correction'};
+    await assert.rejects(db.rpc('pos_admin_mutate',{...rename,p_admin_token:'invalid'}),/Administrator access expired/);
+    for(const code of ['ps-01','',null,123]){
+      const rejected=await db.rpc('pos_admin_mutate',{...rename,p_id:crypto.randomUUID(),p_data:{code}});
+      assert.equal(rejected.status,'rejected');
+    }
+    const renamed=await db.rpc('pos_admin_mutate',rename);
+    assert.equal(renamed.status,'applied',renamed.error);
+    assert.deepEqual([renamed.product.code,renamed.product.original_code,renamed.product.stock,renamed.product.opening_stock],
+      ['FICTIONAL-NEW-CODE','2026-B01',6,24]);
+    assert.deepEqual(await db.rpc('pos_admin_mutate',rename),renamed);
+    assert.deepEqual(await db.rpc('pos_checkout_dated',offCamp),dated);
+    await assert.rejects(db.rpc('pos_checkout_dated',{...offCamp,p_id:crypto.randomUUID()}),/unavailable|unknown/i);
+    const history=await db.rpc('pos_admin_history',{...session,p_code:renamed.product.code,p_limit:50,p_offset:0});
+    assert.ok(history.entries.some(entry=>entry.before_data?.code==='2026-B01'&&entry.after_data?.code===renamed.product.code));
+    assert.ok(history.entries.some(entry=>entry.sale_id===offCamp.p_id));
+    const historicalSale=(await db.rpc('pos_sales',{p_token:shopToken})).find(sale=>sale.id===offCamp.p_id);
+    assert.deepEqual(historicalSale,datedRecord);
+    await db.rpc('pos_cancel',{p_token:shopToken,p_admin:db.credentials.adminPin,p_id:offCamp.p_id,p_reason:'Fictional cancellation'});
+    assert.equal((await db.rpc('pos_stock',{p_token:shopToken})).find(p=>p.code===renamed.product.code).stock,7);
+    const reused=await db.rpc('pos_admin_mutate',{...rename,p_id:crypto.randomUUID(),p_action:'create',
+      p_expected_version:null,p_code:'2026-b01',p_data:{name:'Fictional duplicate'}});
+    assert.match(reused.error,/Item code already exists/);
+
+    const promoRename={...imageEdit,p_id:crypto.randomUUID(),p_expected_version:savedPhoto.product.version,
+      p_data:{code:'FICTIONAL-PROMO-CODE'}};
+    const promoRenamed=await db.rpc('pos_admin_mutate',promoRename);
+    assert.equal(promoRenamed.status,'applied',promoRenamed.error);
+    assert.equal(promoRenamed.product.buy_quantity,4);
+    assert.equal(promoRenamed.product.free_quantity,1);
+    assert.equal(await db.rpc('pos_item_photo',{p_token:shopToken,p_code:promoRenamed.product.code}),image);
+
+    const createDuplicate={...promoRename,p_action:'create',p_expected_version:null,
+      p_code:'fictional-race-code',p_data:{name:'Fictional item',category:'Badges',collection:'2026'}};
+    const outcomes=await Promise.all([
+      db.rpc('pos_admin_mutate',{...promoRename,p_id:crypto.randomUUID(),p_code:promoRenamed.product.code,
+        p_expected_version:promoRenamed.product.version,p_data:{code:'FICTIONAL-RACE-CODE'}}),
+      db.rpc('pos_admin_mutate',{...createDuplicate,p_id:crypto.randomUUID()}),
+    ]);
+    assert.equal(outcomes.filter(result=>result.status==='applied').length,1);
+    assert.match(outcomes.find(result=>result.status==='rejected').error,/Item code already exists/);
   });
 });

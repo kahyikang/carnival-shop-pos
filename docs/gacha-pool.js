@@ -16,7 +16,7 @@ const ordinaryCategories = new Map([
 export function prizeCategory(product) {
   if (product.active === false || product.pending || !Number.isInteger(product.stock) ||
       product.stock <= 0 || !Number.isInteger(product.price_cents) || product.price_cents <= 0) return null;
-  if (grandCodes.has(product.code)) {
+  if (grandCodes.has(product.original_code??product.code)) {
     return product.category === 'Sets' && product.price_cents === 3000 ? 'grand' : null;
   }
   if (product.category === 'Scarves') return 'scarf';
@@ -29,6 +29,7 @@ export function buildPrizePool(products) {
   for (const product of products) {
     const category = prizeCategory(product);
     if (category) pool.get(category).push({code:product.code, name:product.name, category,
+      ...(product.original_code?{original_code:product.original_code}:{}),
       ...(product.photo_revision?{photo_revision:product.photo_revision}:{})});
   }
   return pool;
