@@ -6,6 +6,7 @@
 }
 
 [data-game="door"] .glass{
+  --door-result-space:clamp(110px,15vw,132px);
   background:
     radial-gradient(ellipse at 50% 46%,#ed94c86b 0,transparent 50%),
     radial-gradient(ellipse at 50% 38%,#304c8b,#0b1742 75%);
@@ -49,10 +50,9 @@
 
 .door-reel{
   position:absolute;
-  inset:0;
+  inset:0 0 var(--door-result-space);
   display:grid;
-  align-content:start;
-  padding-top:clamp(45px,11svh,125px);
+  align-content:center;
   background:radial-gradient(ellipse at 50% 34%,#455ea2,#152554 64%,#0c1737);
 }
 .reel-window{
@@ -109,11 +109,13 @@
 }
 .reel-card-art :is(img,svg){display:block;width:88%;height:88%;object-fit:contain}
 .reel-card strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(.63rem,1.8cqw,.95rem)}
-.reel-card.is-winner{border-color:#ffea8e;box-shadow:0 0 16px #ffe1769e;background:#5a433a}
+.reel-card.is-winner{grid-template-rows:minmax(0,1fr);border-color:#ffea8e;box-shadow:0 0 16px #ffe1769e;background:#5a433a}
+.reel-card.is-winner strong{display:none}
 
 [data-game="door"] .result{gap:5px}
 [data-game="door"] .glass:has(.door-reel:not([hidden])) .result{
   inset:auto 7% 10px;
+  height:calc(var(--door-result-space) - 14px);
   padding:8px;
 }
 [data-game="door"] .glass:has(.door-reel:not([hidden])) .reveal-capsule{display:none}
@@ -133,6 +135,5 @@
   100%{opacity:1;transform:none}
 }
 @media(max-width:640px){
-  .door-reel{padding-top:58px}
   [data-game="door"] .glass:has(.door-reel:not([hidden])) .result{inset-inline:8px}
 }

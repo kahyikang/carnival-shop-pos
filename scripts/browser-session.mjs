@@ -49,7 +49,7 @@ export async function createBrowserSession({base,artifacts}){
       throw Error('Condition not met: '+expression+'\n'+await evaluate('document.body.innerText.slice(0,2500)'));
     };
     const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
-    const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<641},sessionId);await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');};
+    const viewport=async (width,height=1000)=>{await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<641},sessionId);await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');};
     const noOverflow=async context=>{const size=await evaluate('({viewport:innerWidth,width:document.documentElement.scrollWidth})');assert.ok(size.width<=size.viewport,'Overflow: '+context+' '+JSON.stringify(size));};
     const snapshot=async name=>{const {data}=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true},sessionId);await writeFile(join(artifacts,name+'.png'),Buffer.from(data,'base64'));};
     const media = features => send('Emulation.setEmulatedMedia',{features},sessionId);

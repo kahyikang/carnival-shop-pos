@@ -45,6 +45,8 @@ const doorGame=door?createDoorGame({
 if(door){
   $('arcade').dataset.game='door';
   $('machineTitle').textContent='Anywhere Door';
+  $('prizeName').hidden=true;
+  $('prizeCategory').hidden=true;
   document.title='Anywhere Door · Carnival Shop';
   $('unlock').href='./index.html?open=gacha-door';
   $('gameLink').textContent='Gacha Claw';
@@ -334,7 +336,8 @@ function reveal(item, animate = true) {
   $('result').dataset.category=category.id;
   $('result').dataset.code=item.code;
   $('result').classList.toggle('celebrating',animate);
-  $('prizeTitle').textContent=category.id==='grand'?'GRAND PRIZE':category.id==='scarf'?'SECOND GRAND PRIZE':'Congratulations!';
+  $('prizeTitle').textContent=doorGame?'Congratulations!':
+    category.id==='grand'?'GRAND PRIZE':category.id==='scarf'?'SECOND GRAND PRIZE':'Congratulations!';
   $('prizeImage').replaceChildren(artwork(item));
   $('prizeName').textContent=item.name;
   $('prizeCode').textContent=item.code;

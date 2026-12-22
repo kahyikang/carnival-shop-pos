@@ -242,9 +242,11 @@ try {
   assert.ok(await evaluate("performance.now()-window.doorStart>=5900"));
   assert.equal(await evaluate("document.getElementById('prizeStars').getAttribute('aria-label')"),'5 stars out of 5');
   assert.equal(await evaluate("document.querySelectorAll('#prizeStars span').length"),5);
+  assert.equal(await evaluate("document.getElementById('prizeTitle').textContent"),'Congratulations!');
+  assert.equal(await evaluate("document.getElementById('prizeName').hidden && document.getElementById('prizeCategory').hidden"),true);
   const firstReel=await evaluate("[...document.getElementById('reelTrack').children].map(card=>card.dataset.code)");
-  for(const width of [1440,768,390,320]){
-    await viewport(width);
+  for(const [width,height] of [[1440,900],[1366,768],[1280,650],[768,1000],[390,844],[320,640]]){
+    await viewport(width,height);
     const centered=await evaluate(`(() => {
       const reel=document.getElementById('reelWindow').getBoundingClientRect();
       const card=document.querySelector('.reel-card.is-winner');
@@ -253,6 +255,11 @@ try {
         Math.abs((reel.left+reel.right-bounds.left-bounds.right)/2)<1;
     })()`);
     assert.equal(centered,true,'Prize card should stay centered at '+width+'px');
+    assert.equal(await evaluate(`(() => {
+      const result=document.getElementById('result').getBoundingClientRect();
+      const image=document.querySelector('.reel-card.is-winner .reel-card-art').getBoundingClientRect();
+      return image.height>0&&image.bottom<result.top;
+    })()`),true,'Prize image should clear the result at '+width+'x'+height);
     await noOverflow('Anywhere Door result '+width);
     await snapshot('door-result-'+width);
   }
