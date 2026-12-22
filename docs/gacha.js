@@ -1,7 +1,7 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=reuse-item-codes';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=all-sets';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};

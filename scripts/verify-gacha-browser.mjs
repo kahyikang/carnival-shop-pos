@@ -57,7 +57,7 @@ try {
           code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,
         })));
         if(window.inventoryUpdate){
-          Object.assign(products[0],{original_code:'2016-P02',code:window.prizeCodeOverride??'RENAMED-SET'});
+          Object.assign(products[0],{original_code:'2016-P02',code:window.prizeCodeOverride??'RENAMED-SET',price_cents:4000});
           Object.assign(products[2],{stock:0});
           Object.assign(products[3],{active:false});
           Object.assign(products[7],{pending:true});

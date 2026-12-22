@@ -27,22 +27,19 @@ test('large sample uses the same category odds across different stock levels', (
   assert.ok(randomBelow(1)===0);
 });
 
-test('eligible ordinary items, approved sets and scarves respect the stock holds', () => {
+test('all sets with a confirmed price are grand prizes and respect stock holds', () => {
   const [grand,scarf,badge]=demoProducts;
   for(const changes of [{stock:0},{active:false},{pending:true},{price_cents:null},{price_cents:800}]){
     assert.equal(prizeCategory({...badge,...changes}),null);
   }
-  for(const code of ['2019-B03 SET','2019-B04 SET','2018-F02a','2018-F02b']){
-    assert.equal(prizeCategory({...grand,code}),'grand');
-    assert.equal(prizeCategory({...grand,code,pending:true}),null);
-    assert.equal(prizeCategory({...grand,code,category:'Badges',price_cents:600}),null);
+  for(const changes of [{stock:0},{active:false},{pending:true},{price_cents:null},{price_cents:0}]){
+    assert.equal(prizeCategory({...grand,...changes}),null);
   }
-  assert.equal(prizeCategory({...grand,code:'2016-P01 SET'}),null);
+  assert.equal(prizeCategory({...grand,code:'FICTIONAL-FOLDER-SET',price_cents:2500}),'grand');
+  assert.equal(prizeCategory({...grand,category:'Folders & posters'}),null);
   const renamed={...grand,code:'RENAMED-SET',original_code:grand.code};
-  assert.equal(prizeCategory(renamed),'grand');
-  assert.equal(prizeCategory({...renamed,price_cents:4000}),null);
+  assert.equal(prizeCategory({...renamed,price_cents:4000}),'grand');
   assert.equal(buildPrizePool([renamed]).get('grand')[0].original_code,grand.code);
-  assert.equal(prizeCategory({...grand,price_cents:4000}),null);
   assert.equal(prizeCategory(scarf),'scarf');
   assert.equal(prizeCategory({...badge,name:'Button badge or brooch'}),'badge');
 });

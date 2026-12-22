@@ -1,5 +1,5 @@
 export const prizes = [
-  { id: 'grand', label: 'Complete Badge Set', weight: 50 },
+  { id: 'grand', label: 'Set', weight: 50 },
   { id: 'scarf', label: 'Scarf', weight: 100 },
   { id: 'badge', label: 'Badge', weight: 6850 },
   { id: 'tattoo', label: 'Tattoo Sticker', weight: 1000 },
@@ -7,8 +7,6 @@ export const prizes = [
   { id: 'bag', label: 'Bag', weight: 1000 },
 ];
 
-// Complete RM30 sets without a folder or poster, approved for the grand prize.
-const grandCodes = new Set(['2016-P02', '2018-F02a', '2018-F02b', '2019-B03 SET', '2019-B04 SET']);
 const ordinaryCategories = new Map([
   ['Badges', 'badge'], ['Tattoo stickers', 'tattoo'], ['Wristbands', 'wristband'], ['Bags', 'bag'],
 ]);
@@ -16,9 +14,7 @@ const ordinaryCategories = new Map([
 export function prizeCategory(product) {
   if (product.active === false || product.pending || !Number.isInteger(product.stock) ||
       product.stock <= 0 || !Number.isInteger(product.price_cents) || product.price_cents <= 0) return null;
-  if (grandCodes.has(product.original_code??product.code)) {
-    return product.category === 'Sets' && product.price_cents === 3000 ? 'grand' : null;
-  }
+  if (product.category === 'Sets') return 'grand';
   if (product.category === 'Scarves') return 'scarf';
   return product.price_cents === 600 ? ordinaryCategories.get(product.category) ?? null : null;
 }
