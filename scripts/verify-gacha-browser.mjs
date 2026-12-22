@@ -44,7 +44,7 @@ try {
         window.calls.push(name);
         if(JSON.parse(options.body).p_token!=='fictional-shop')throw Error('Unexpected request');
         const photoRevision=window.photoRevision;
-        if(name==='pos_item_photo'&&photoRevision){
+        if((name==='pos_item_photo'||name==='pos_item_photo_identified')&&photoRevision){
           const photos=${JSON.stringify(['2016-P02','2014-B04'].map(code=>readFileSync(new URL('../docs/item-photos/'+code+'.jpg',import.meta.url)).toString('base64')))};
           return Response.json(photos[photoRevision-1]);
         }
@@ -52,11 +52,12 @@ try {
         if(window.poolMode==='offline')throw Error('Fictional network failure');
         const products=${JSON.stringify(demoProducts)};
         if(photoRevision)products[0].photo_revision=photoRevision;
+        if(window.prizeIdentity)products[0].product_id=window.prizeIdentity;
         products.push(...Array.from({length:65},(_,i)=>({
           code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,
         })));
         if(window.inventoryUpdate){
-          Object.assign(products[0],{original_code:'2016-P02',code:'RENAMED-SET'});
+          Object.assign(products[0],{original_code:'2016-P02',code:window.prizeCodeOverride??'RENAMED-SET'});
           Object.assign(products[2],{stock:0});
           Object.assign(products[3],{active:false});
           Object.assign(products[7],{pending:true});
@@ -215,6 +216,12 @@ try {
   await waitFor('window.calls.length>'+steadyReads,12000);
   assert.equal(await evaluate("window.steadyCapsule===document.querySelector('#capsules [data-code=\"RENAMED-SET\"]')"),true);
   assert.ok(await evaluate("window.calls.every(name=>['pos_stock','pos_item_photo'].includes(name))"));
+  await browser.media([{name:'prefers-reduced-motion',value:'reduce'}]);
+  await evaluate("window.prizeIdentity='00000000-0000-4000-8000-000000000017';document.getElementById('start').click()");
+  await waitFor("document.getElementById('result').dataset.code==='RENAMED-SET'");
+  await evaluate("window.prizeCodeOverride='RESTORED-SET'");
+  await waitFor("document.getElementById('prizeCode').textContent==='RESTORED-SET'",12000);
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('gachaAward:'+location.origin)).product_id"),'00000000-0000-4000-8000-000000000017');
   assert.deepEqual(browser.blocked,[]);
   assert.deepEqual(browser.errors,[]);
   console.log('Gacha browser passed: live capsule and photo updates, responsive layouts, fullscreen, single draw, matching animation, reload, reset, missing stock, recovery and read-only RPCs.');

@@ -1,5 +1,5 @@
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
-import {createProductImages,encodeProductImage,jpegUrl} from './product-images.js';
+import {createProductImages,encodeProductImage,jpegUrl} from './product-images.js?v=reuse-item-codes';
 import {money} from './pricing.js?v=custom-flash';
 import {createRpc} from './checkout.js';
 import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=delete-unused-merchandise';
@@ -11,10 +11,12 @@ const config=forceDemo?{}:window.POS_CONFIG||{},online=!!(config.supabaseUrl&&co
 let shopToken=sessionStorage.getItem('posToken')||'',products=[],busy=false,editing=null,stockTarget=null,historyCode=null,historyOffset=0,historyBusy=false;
 let flashCampaign={mode:'off',buy_quantity:5,free_quantity:1,version:0};
 const images=createProductImages(rpc,()=>shopToken);
+const identify=product=>product?.product_id?{product_id:product.product_id}:{};
 function productPhoto(product) {
   const url=itemPhoto(product.original_code??product.code);
   return url||product.photo_revision ? '<img class="admin-photo"'+(url?' src="'+esc(url)+'"':'')+
-    (product.photo_revision?' data-photo-code="'+esc(product.code)+'" data-photo-revision="'+product.photo_revision+'"':'')+' alt="" loading="lazy">'
+    (product.photo_revision?' data-photo-code="'+esc(product.code)+'" data-photo-revision="'+product.photo_revision+'"'+
+      (product.product_id?' data-photo-product-id="'+esc(product.product_id)+'"':''):'')+' alt="" loading="lazy">'
     : '<span class="admin-photo photo-missing">No photo</span>';
 }
 const actionNames={create:'Created',edit:'Edited',add_stock:'Added stock',reduce_stock:'Reduced stock',set_active:'Availability changed',delete:'Deleted',legacy_adjustment:'Earlier adjustment',sale:'Sale',cancellation:'Cancellation'};
@@ -245,7 +247,7 @@ async function applyPromotions(enable) {
         const result=await operation.run({
           p_id:crypto.randomUUID(),p_action:'edit',p_code:row.product.code,
           p_expected_version:row.product.version,
-          p_data:{[row.field]:enable?newValue:row.disabledValue},p_reason:reason,
+          p_data:{...identify(row.product),[row.field]:enable?newValue:row.disabledValue},p_reason:reason,
         });
         if(result.kind!=='applied'){
           stopped=row.product.code+': '+(result.message||'Change was not confirmed.');
@@ -313,7 +315,7 @@ function openProduct(product=null){
   $('productForm').reset();$('productError').textContent='';
   selectedImage=null;$('productImageError').textContent='';
   showImagePreview(product?itemPhoto(product.original_code??product.code):null);
-  if(product?.photo_revision)images.load(product.code,product.photo_revision).then(url=>{
+  if(product?.photo_revision)images.load(product.code,product.photo_revision,product.product_id).then(url=>{
     if(url&&editing===product&&!selectedImage)showImagePreview(url);
   });
   $('productHeading').textContent=product?'Edit merchandise':'Add merchandise';
@@ -382,7 +384,7 @@ $('productForm').onsubmit=async event=>{
       $('productCode').focus();
       throw Error('Item code already exists.');
     }
-    const data={name:$('productName').value.trim(),category:$('productCategory').value.trim(),collection:$('productCollection').value.trim(),
+    const data={...identify(editing),name:$('productName').value.trim(),category:$('productCategory').value.trim(),collection:$('productCollection').value.trim(),
       price_cents:inputCents($('productPrice').value),cost_cents:inputCents($('productCost').value),pending:$('productPending').checked,note:$('productNote').value,
       flash_price_cents:$('productFlashEnabled').checked?inputCents($('productFlash').value):null,buy5_enabled:$('productBuy5').checked};
     if(data.buy5_enabled){
@@ -408,7 +410,7 @@ function openAvailability(product){
 $('stockForm').onsubmit=async event=>{
   event.preventDefault();if(frozen())return;
   await runChange({p_id:crypto.randomUUID(),p_action:'set_active',p_code:stockTarget.code,p_expected_version:stockTarget.version,
-    p_data:{active:stockTarget.active===false},p_reason:$('stockReason').value.trim()||actionNames.set_active});
+    p_data:{...identify(stockTarget),active:stockTarget.active===false},p_reason:$('stockReason').value.trim()||actionNames.set_active});
 };
 async function deleteMerchandise(product){
   if(frozen()||!access.valid()||product.can_delete!==true)return;
@@ -419,7 +421,7 @@ async function deleteMerchandise(product){
   }))return;
   if(frozen()||!access.valid())return;
   await runChange({p_id:crypto.randomUUID(),p_action:'delete',p_code:product.code,p_expected_version:product.version,
-    p_data:{},p_reason:'Merchandise deleted'});
+    p_data:identify(product),p_reason:'Merchandise deleted'});
 }
 $('adminProducts').onclick=event=>{
   const button=event.target.closest('[data-action]');if(!button)return;const product=products.find(p=>p.code===button.dataset.code);if(!product)return;

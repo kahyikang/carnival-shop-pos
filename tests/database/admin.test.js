@@ -452,5 +452,58 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.match(reservedAlternate.error,/previously used/);
     const restoredAgain=await db.rpc('pos_admin_mutate',recode(renamedAgain.product,'2026-B01'));
     assert.equal(restoredAgain.status,'applied',restoredAgain.error);
+
+    const reuseMigration=await readFile(new URL('../../db/migrations/017_reuse_item_codes.sql',import.meta.url),'utf8');
+    await owner.query(reuseMigration);await owner.query(reuseMigration);
+    const inventory=await adminProducts();
+    const source=inventory.find(product=>product.code==='2026-B01');
+    const other=inventory.find(product=>product.code===soldOut.code);
+    const identifyEdit=(product,code)=>({...recode(product,code),p_data:{code,product_id:product.product_id}});
+    const duplicateRename=await db.rpc('pos_admin_mutate',identifyEdit(other,source.code));
+    assert.equal(duplicateRename.status,'rejected');
+
+    const moved=await db.rpc('pos_admin_mutate',identifyEdit(source,'FICTIONAL-REPORT-CODE'));
+    assert.equal(moved.status,'applied',moved.error);
+    const reclaimed=await db.rpc('pos_admin_mutate',identifyEdit(other,source.code));
+    assert.equal(reclaimed.status,'applied',reclaimed.error);
+    assert.equal(reclaimed.product.product_id,other.product_id);
+    const noIdentity=await db.rpc('pos_admin_mutate',{...deleteRequest(reclaimed.product),p_action:'edit',p_data:{stock:2}});
+    assert.equal(noIdentity.status,'rejected');
+    const wrongIdentity=await db.rpc('pos_admin_mutate',{...deleteRequest(reclaimed.product),p_action:'edit',
+      p_data:{stock:2,product_id:source.product_id}});
+    assert.equal(wrongIdentity.status,'rejected');
+    const stockedAgain=await db.rpc('pos_admin_mutate',{...deleteRequest(reclaimed.product),p_action:'edit',
+      p_data:{stock:2,product_id:other.product_id}});
+    assert.equal(stockedAgain.status,'applied',stockedAgain.error);
+    const stockAdjustment={p_token:shopToken,p_admin:db.credentials.adminPin,p_code:source.code,p_stock:2,
+      p_price:600,p_cost:null,p_pending:false,p_flash:null,p_buy5:false,p_reason:'Fictional stock confirmation',p_expected_stock:2};
+    await assert.rejects(db.rpc('pos_adjust',stockAdjustment),/Product code changed/);
+    await assert.rejects(db.rpc('pos_adjust_identified',{...stockAdjustment,p_product_id:source.product_id}),/Product code changed/);
+    assert.equal((await db.rpc('pos_adjust_identified',{...stockAdjustment,p_product_id:other.product_id})).ok,true);
+
+    const oldBasket=request({p_token:shopToken,p_items:[{code:source.code,qty:1}]});
+    await assert.rejects(db.rpc('pos_checkout',oldBasket),/Item code changed or was reused/);
+    await assert.rejects(db.rpc('pos_checkout',{...oldBasket,p_items:[{...oldBasket.p_items[0],product_id:source.product_id}]}),/Item code changed or was reused/);
+    assert.equal((await adminProducts()).find(product=>product.code===source.code).stock,2);
+    const currentBasket={...oldBasket,p_items:[{...oldBasket.p_items[0],product_id:other.product_id}]};
+    const checkout=await db.rpc('pos_checkout',currentBasket);
+    assert.deepEqual(await db.rpc('pos_checkout',currentBasket),checkout);
+    assert.deepEqual(await db.rpc('pos_checkout_dated',offCamp),{...dated,status:'cancelled'});
+    const reports=await db.rpc('pos_sales',{p_token:shopToken});
+    assert.equal(reports.find(record=>record.id===offCamp.p_id).lines[0].code,moved.product.code);
+    assert.equal(reports.find(record=>record.id===sale.p_id).lines[0].code,source.code);
+    const priorPromo=reports.find(record=>record.id===itemOrder.p_id);
+    const promoItem=inventory.find(product=>product.original_code==='PROMO-TEST');
+    assert.deepEqual(priorPromo.item_buy_free[promoItem.code],{buy:3,free:2});
+    assert.equal(priorPromo.item_buy_free['PROMO-TEST'],undefined);
+    assert.equal(await db.rpc('pos_item_photo_identified',{p_token:shopToken,p_product_id:promoItem.product_id}),image);
+
+    const deletedCodeReuse=await db.rpc('pos_admin_mutate',identifyEdit(moved.product,'PS-01'));
+    assert.equal(deletedCodeReuse.status,'applied',deletedCodeReuse.error);
+    const currentHistory=await db.rpc('pos_admin_history',{...session,p_code:'PS-01',p_limit:50,p_offset:0});
+    assert.ok(currentHistory.entries.length>0);
+    assert.ok(currentHistory.entries.every(entry=>entry.action!=='delete'));
+    const globalHistory=await db.rpc('pos_admin_history',{...session,p_code:null,p_limit:100,p_offset:0});
+    assert.ok(globalHistory.entries.some(entry=>entry.code==='PS-01'&&entry.action==='delete'));
   });
 });

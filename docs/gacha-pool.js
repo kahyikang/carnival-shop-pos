@@ -29,6 +29,7 @@ export function buildPrizePool(products) {
   for (const product of products) {
     const category = prizeCategory(product);
     if (category) pool.get(category).push({code:product.code, name:product.name, category,
+      ...(product.product_id?{product_id:product.product_id}:{}),
       ...(product.original_code?{original_code:product.original_code}:{}),
       ...(product.photo_revision?{photo_revision:product.photo_revision}:{})});
   }

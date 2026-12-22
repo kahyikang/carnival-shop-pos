@@ -313,6 +313,31 @@ try{
   assert.equal(await evaluate("document.getElementById('promo').value"),'none');
   assert.equal(await evaluate("document.querySelector('#approvePromotion')===null"),true);
   checks.push('cashier still opens normally with simple promotions and hidden inactive inventory');
+  const shop=await preview.database.rpc('pos_login',{p_pin:preview.credentials.shopPin});
+  const admin=await preview.database.rpc('pos_admin_login',{p_token:shop.token,p_admin:preview.credentials.adminPin});
+  const priorSale=await preview.database.rpc('pos_checkout',{p_token:shop.token,p_id:crypto.randomUUID(),p_day:1,
+    p_cashier:'Fictional code reuse cashier',p_payment:'Cash',p_promotion:'none',p_expected_total:600,
+    p_items:[{code:'DEMO-B01',qty:1}]});
+  assert.equal(priorSale.status,'completed');
+  await click('[data-tab="sales"]');
+  await waitFor("document.getElementById('salesRows').textContent.includes('DEMO-B01')");
+  const renameItem=async(code,next)=>{
+    const item=await sqlRow(code);
+    const result=await preview.database.rpc('pos_admin_mutate',{p_token:shop.token,p_admin_token:admin.token,
+      p_id:crypto.randomUUID(),p_action:'edit',p_code:code,p_expected_version:item.version,
+      p_data:{code:next,product_id:item.product_id},p_reason:'Fictional item code correction'});
+    assert.equal(result.status,'applied',result.error);
+  };
+  await renameItem('DEMO-B01','DEMO-RECODED');
+  await renameItem('DEMO-W01','DEMO-B01');
+  await waitFor("document.getElementById('salesRows').textContent.includes('DEMO-RECODED')",12000);
+  await click('[data-tab="checkout"]');
+  await click('#refresh');
+  await waitFor("document.querySelector('#cartLines .line b')?.textContent==='DEMO-RECODED'");
+  assert.equal(await evaluate("document.querySelectorAll('#cartLines .line').length"),1);
+  await waitFor("document.querySelector('#cartLines img')?.src.startsWith('data:image/jpeg;base64,')");
+  assert.equal(await evaluate("document.querySelector('.product[data-code=\"DEMO-B01\"] img')"),null);
+  checks.push('an open cart and its photo follow the original product after its old code is reassigned');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
   const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}

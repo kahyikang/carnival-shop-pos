@@ -33,7 +33,11 @@ export async function createBrowserSession({base,artifacts}){
       if(message.method==='Fetch.requestPaused'){
         const allowed=message.params.request.url.startsWith(base+'/')||message.params.request.url.startsWith('blob:'+base+'/');
         if(!allowed)blocked.push(message.params.request.url);
-        send(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId:message.params.requestId,...(allowed?{}:{errorReason:'BlockedByClient'})},message.sessionId).catch(error=>errors.push(error.message));
+        send(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId:message.params.requestId,...(allowed?{}:{errorReason:'BlockedByClient'})},message.sessionId).catch(error=>{
+          // Navigating away can cancel an allowed request before Chrome resumes it.
+          if(allowed&&error.message==='{"code":-32602,"message":"Invalid InterceptionId."}')return;
+          errors.push(error.message);
+        });
       }
     });
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});

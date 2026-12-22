@@ -259,3 +259,19 @@ If an earlier copy failed with `Unrecognized Admin mutation at merchandise delet
 ## Restore an item's original code
 
 [Migration 016](016_restore_original_item_code.sql) lets Admin restore a merchandise record's own original code if no other record currently uses it. Retired codes remain reserved against other records, and deleted merchandise stays deleted. The script updates the Admin function without renaming any products. After approval, run it in Supabase SQL Editor, then use **Admin → Edit → Item code** to save the original code. Past receipts retain their recorded codes.
+
+## Reuse free item codes and update sales records
+
+[Migration 017](017_reuse_item_codes.sql) follows migration 016. In **Admin → Edit → Item code**, any code that has no current merchandise record can be used, including a code used by a different item in the past. Duplicate checks include inactive products and ignore letter case. Sales History, reports, and fresh CSV exports use each item's current code for old and new sales. The original checkout request, totals, and the Admin audit trail remain available for recovery and review. The script itself performs no renames.
+
+After approval, take a backup and publish the matching frontend. Complete any open checkout or unrecorded Gacha award before enabling code reuse. Apply the full script in Supabase SQL Editor and refresh open cashier, Admin and Gacha tabs. Older tabs can still recover confirmed sales, but code-only requests for reused codes are rejected. Use the existing frontend for tests only with the fictional local database.
+
+Verify without writing any live records:
+
+```sql
+select to_regclass('pos_private.products_product_id_idx') is not null as item_identity_ready,
+  exists(select 1 from pg_trigger where tgrelid='pos_private.sales'::regclass
+    and tgname='guard_sale_product_identity' and tgenabled='O') as checkout_guard_enabled;
+```
+
+Expect both values to be true. A migration error rolls back the transaction. If code reuse must be paused after deployment, stop renames and keep the checkout guard, item identities, and existing sales records. Restoring the old frontend alone leaves old tabs unable to sell reassigned codes.

@@ -28,22 +28,24 @@ export const jpegUrl=base64=>jpegPrefix+base64;
 
 export function createProductImages(rpc,token){
   const cache=new Map();
-  function load(code,revision){
+  function load(code,revision,productId){
     if(!revision||!token())return Promise.resolve(null);
-    const saved=cache.get(code);
+    const key=productId??code;
+    const saved=cache.get(key);
     if(saved?.revision===revision)return saved.result;
-    const result=rpc('pos_item_photo',{p_token:token(),p_code:code})
+    const result=rpc(productId?'pos_item_photo_identified':'pos_item_photo',
+      {p_token:token(),...(productId?{p_product_id:productId}:{p_code:code})})
       .then(data=>typeof data==='string'&&data?jpegUrl(data):null)
       .catch(()=>{
-        if(cache.get(code)?.result===result)cache.delete(code);
+        if(cache.get(key)?.result===result)cache.delete(key);
         return null;
       });
-    cache.set(code,{revision,result});
+    cache.set(key,{revision,result});
     return result;
   }
   function hydrate(root){
     for(const image of root.querySelectorAll('img[data-photo-code]')){
-      load(image.dataset.photoCode,Number(image.dataset.photoRevision)).then(url=>{
+      load(image.dataset.photoCode,Number(image.dataset.photoRevision),image.dataset.photoProductId).then(url=>{
         if(url&&image.isConnected)image.src=url;
       });
     }

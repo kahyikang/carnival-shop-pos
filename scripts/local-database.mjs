@@ -11,11 +11,13 @@ export const rpcDefinitions={
   pos_checkout_dated:[['p_token','text'],['p_id','uuid'],['p_day','integer'],['p_cashier','text'],['p_payment','text'],['p_promotion','text'],['p_items','jsonb'],['p_expected_total','integer'],['p_order_date','date']],
   pos_cancel:[['p_token','text'],['p_admin','text'],['p_id','uuid'],['p_reason','text']],
   pos_adjust:[['p_token','text'],['p_admin','text'],['p_code','text'],['p_stock','integer'],['p_price','integer'],['p_cost','integer'],['p_pending','boolean'],['p_flash','integer'],['p_buy5','boolean'],['p_reason','text'],['p_expected_stock','integer']],
+  pos_adjust_identified:[['p_token','text'],['p_admin','text'],['p_code','text'],['p_stock','integer'],['p_price','integer'],['p_cost','integer'],['p_pending','boolean'],['p_flash','integer'],['p_buy5','boolean'],['p_reason','text'],['p_expected_stock','integer'],['p_product_id','uuid']],
   pos_admin_login:[['p_token','text'],['p_admin','text'],['p_label','text']],
   pos_admin_keepalive:[['p_token','text'],['p_admin_token','text']],pos_admin_logout:[['p_token','text'],['p_admin_token','text']],
   pos_admin_products:[['p_token','text'],['p_admin_token','text']],
   pos_flash_campaign:[['p_token','text']],
   pos_item_photo:[['p_token','text'],['p_code','text']],
+  pos_item_photo_identified:[['p_token','text'],['p_product_id','uuid']],
   pos_admin_flash_campaign:[['p_token','text'],['p_admin_token','text'],['p_mode','text'],['p_buy','integer'],['p_free','integer'],['p_version','integer']],
   pos_admin_mutate:[['p_token','text'],['p_admin_token','text'],['p_id','uuid'],['p_action','text'],['p_code','text'],['p_expected_version','bigint'],['p_data','jsonb'],['p_reason','text']],
   pos_admin_request:[['p_token','text'],['p_admin_token','text'],['p_id','uuid']],
@@ -69,6 +71,7 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
       await owner.query(await readFile(new URL('../db/migrations/014_edit_merchandise_code.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/015_delete_unused_merchandise.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/016_restore_original_item_code.sql',import.meta.url),'utf8'));
+      await owner.query(await readFile(new URL('../db/migrations/017_reuse_item_codes.sql',import.meta.url),'utf8'));
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

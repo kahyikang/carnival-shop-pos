@@ -1,7 +1,7 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
-import {createProductImages} from './product-images.js';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=edit-item-code';
+import {createProductImages} from './product-images.js?v=reuse-item-codes';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=reuse-item-codes';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
@@ -27,6 +27,8 @@ const icons = {
 let phase = 'loading';
 let activeRefresh;
 let renderedPool;
+let currentAward;
+let readingAward = false;
 let sound = false;
 let audio;
 
@@ -47,13 +49,14 @@ function setPhase(next, status = '', error = false) {
   $('unlock').hidden = demo || next !== 'blocked' || !/unlock shop|shop access expired/i.test(status);
 }
 
-async function readPool() {
-  if (demo) return buildPrizePool(demoProducts);
+async function readProducts() {
+  if (demo) return demoProducts;
   if (!config.supabaseUrl || !config.publishableKey) throw Error('Inventory connection is not configured.');
   const token = sessionStorage.getItem('posToken');
   if (!token) throw Error('Unlock Shop POS to load live prizes.');
-  return buildPrizePool(await rpc('pos_stock', {p_token:token}));
+  return rpc('pos_stock', {p_token:token});
 }
+async function readPool() {return buildPrizePool(await readProducts());}
 
 function prizePhoto(item) {
   const photoCode = (demo && demoPhotos.get(item.code)) || item.original_code || item.code;
@@ -66,7 +69,7 @@ function artwork(item) {
     const image = new Image();
     image.alt = item.name;
     image.addEventListener('error', () => image.replaceWith(illustration(item.category)), {once:true});
-    if(item.photo_revision)images.load(item.code,item.photo_revision).then(upload=>{
+    if(item.photo_revision)images.load(item.code,item.photo_revision,item.product_id).then(upload=>{
       if(upload||url)image.src=upload||url;
       else image.replaceWith(illustration(item.category));
     });
@@ -186,7 +189,9 @@ async function refresh(quiet = false) {
 }
 
 function refreshVisibleStock() {
-  if (!document.hidden && (phase === 'ready' || phase === 'blocked')) refresh(true);
+  if (document.hidden) return;
+  if (phase === 'ready' || phase === 'blocked') refresh(true);
+  if (phase === 'result') refreshAward();
 }
 
 function tones(notes) {
@@ -286,6 +291,7 @@ function celebrate(category) {
 }
 
 function reveal(item, animate = true) {
+  currentAward=item;
   const category=prizes.find(prize=>prize.id===item.category);
   $('result').dataset.category=category.id;
   $('result').dataset.code=item.code;
@@ -310,6 +316,28 @@ function reveal(item, animate = true) {
     tones(category.id==='grand'?[523,659,784,1047,1319]:category.id==='scarf'?[523,659,784,1047]:[659,784,1047]);
   }
   $('next').focus();
+}
+
+async function refreshAward() {
+  const award=currentAward;
+  if (readingAward||!award?.product_id) return;
+  readingAward=true;
+  try {
+    const products=await readProducts();
+    if (currentAward!==award) return;
+    const product=products.find(p=>p.product_id===award.product_id);
+    if (!product) throw Error('Prize is unavailable');
+    $('stockStatus').textContent='';
+    if (product.code!==award.code||product.photo_revision!==award.photo_revision) {
+      const updated={...award,code:product.code,photo_revision:product.photo_revision,original_code:product.original_code};
+      $('result').dataset.code=updated.code;
+      $('prizeCode').textContent=updated.code;
+      $('prizeImage').replaceChildren(artwork(updated));
+      currentAward=updated;
+    }
+  } catch {
+    if (currentAward===award) $('stockStatus').textContent='Check the prize code before recording this award.';
+  } finally {readingAward=false;}
 }
 
 async function start() {
@@ -337,6 +365,7 @@ async function start() {
     $('glass').dataset.animationError=error.message;
   }
   reveal(selected);
+  refreshAward();
 }
 
 $('start').onclick = start;
@@ -345,6 +374,7 @@ $('next').onclick = async () => {
   if (phase !== 'result') return;
   try {sessionStorage.removeItem(storageKey);}
   catch {$('stockStatus').textContent='Could not clear the current prize. Keep this result for the cashier.';return;}
+  currentAward=undefined;
   $('result').hidden=true;
   $('confetti').replaceChildren();
   for (const animation of $('claw').getAnimations()) animation.cancel();
@@ -383,6 +413,7 @@ try {
   if (saved) {
     if (!prizes.some(prize=>prize.id===saved.category)||typeof saved.code!=='string'||typeof saved.name!=='string') throw Error();
     reveal(saved,false);
+    refreshAward();
   } else refresh();
   if (!demo) {
     setInterval(refreshVisibleStock, stockRefreshMs);

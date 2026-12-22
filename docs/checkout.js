@@ -1,4 +1,4 @@
-const rejection = /^(Invalid sale fields|Invalid basket|Invalid quantity|Duplicate item code|Unavailable stock:|Basket exceeds|Not an eligible gacha prize:|Promotion not applicable|Price or promotion changed\.)/;
+const rejection = /^(Invalid sale fields|Invalid basket|Invalid quantity|Duplicate item code|Unavailable stock:|Basket exceeds|Not an eligible gacha prize:|Promotion not applicable|Price or promotion changed\.|Item code changed or was reused\.)/;
 
 export class RpcError extends Error {
   constructor(message, {rejected = false} = {}) {
