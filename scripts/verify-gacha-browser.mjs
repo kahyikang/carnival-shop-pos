@@ -9,6 +9,7 @@ const server=createPreviewServer({demo:true});
 const serve=server.listeners('request')[0];
 const decals=new Set(['doraemon','dorami','suneo','shizuka','gian'].map(name=>'/assets/gacha/'+name+'.png'));
 const missingDecals=new Set();
+const extraPrizes=144;
 let simulateMissingDecals=true;
 server.removeListener('request',serve);
 server.on('request',(request,response)=>{
@@ -53,8 +54,8 @@ try {
         const products=${JSON.stringify(demoProducts)};
         if(photoRevision)products[0].photo_revision=photoRevision;
         if(window.prizeIdentity)products[0].product_id=window.prizeIdentity;
-        products.push(...Array.from({length:65},(_,i)=>({
-          code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,
+        products.push(...Array.from({length:${extraPrizes}},(_,i)=>({
+          code:'TEST-GACHA-'+i,name:'Fictional badge '+i,category:'Badges',price_cents:600,stock:2,active:true,
         })));
         if(window.inventoryUpdate){
           Object.assign(products[0],{original_code:'2016-P02',code:window.prizeCodeOverride??'RENAMED-SET',price_cents:4000});
@@ -125,23 +126,29 @@ try {
   assert.deepEqual(await evaluate(`(() => {
     const balls=[...document.querySelectorAll('#capsules .capsule')];
     return balls.map(ball=>ball.dataset.code).sort();
-  })()`), [...demoProducts.map(item=>item.code),...Array.from({length:65},(_,i)=>'TEST-GACHA-'+i)].sort());
-  assert.equal(await evaluate(`(() => {
-    const glass=document.getElementById('glass').getBoundingClientRect();
-    return [...document.querySelectorAll('#capsules .capsule')].every(ball=>{
-      const b=ball.getBoundingClientRect();
-      return b.top>=glass.top&&b.bottom<=glass.bottom&&b.left>=glass.left&&b.right<=glass.right;
-    });
-  })()`),true);
-  assert.equal(await evaluate(`(() => {
-    const balls=[...document.querySelectorAll('#capsules .capsule')].map(ball=>ball.getBoundingClientRect());
-    return balls.some((ball,index)=>balls.slice(index+1).some(other=>
-      Math.hypot((ball.left+ball.right-other.left-other.right)/2,(ball.top+ball.bottom-other.top-other.bottom)/2)<
-      (ball.width+other.width)/2
-    ));
-  })()`),true,'A large pool should form an overlapping pile');
-  await noOverflow('All eligible prizes at 320px');
-  await snapshot('pile-320');
+  })()`), [...demoProducts.map(item=>item.code),...Array.from({length:extraPrizes},(_,i)=>'TEST-GACHA-'+i)].sort());
+  for(const width of [1440,768,390,320]){
+    await viewport(width);
+    const packing=await evaluate(`(() => {
+      const tray=document.getElementById('capsules').getBoundingClientRect();
+      const balls=[...document.querySelectorAll('#capsules .capsule')].map(ball=>{
+        const rect=ball.getBoundingClientRect();
+        return {rect,x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+      });
+      const fits=balls.every(({rect})=>rect.width>0&&rect.top>=tray.top-.1&&rect.bottom<=tray.bottom+.1&&
+        rect.left>=tray.left-.1&&rect.right<=tray.right+.1);
+      const separated=balls.every((ball,index)=>balls.slice(index+1).every(other=>
+        Math.hypot(ball.x-other.x,ball.y-other.y)>=(ball.rect.width+other.rect.width)/2-.1));
+      const [first]=balls;
+      const firstInSecondRow=balls.find(ball=>ball.y>first.y+1);
+      const staggered=firstInSecondRow&&firstInSecondRow.x>first.x&&
+        firstInSecondRow.x-first.x<first.rect.width;
+      return {fits,separated,staggered};
+    })()`);
+    assert.deepEqual(packing,{fits:true,separated:true,staggered:true},'Every capsule should fit at '+width+'px');
+    await noOverflow('All eligible prizes at '+width+'px');
+    await snapshot('packed-'+width);
+  }
   await evaluate(`window.capsuleSteps = {};
     window.startedAt=performance.now();
     new MutationObserver(() => {
@@ -224,7 +231,7 @@ try {
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('gachaAward:'+location.origin)).product_id"),'00000000-0000-4000-8000-000000000017');
   assert.deepEqual(browser.blocked,[]);
   assert.deepEqual(browser.errors,[]);
-  console.log('Gacha browser passed: live capsule and photo updates, responsive layouts, fullscreen, single draw, matching animation, reload, reset, missing stock, recovery and read-only RPCs.');
+  console.log('Gacha browser passed: packed capsules at four screen sizes, live stock and photo updates, fullscreen, single draw, matching animation, reload, reset, missing stock, recovery and read-only RPCs.');
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

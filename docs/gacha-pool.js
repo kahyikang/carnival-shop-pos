@@ -1,5 +1,5 @@
 export const prizes = [
-  { id: 'grand', label: 'Set', weight: 50 },
+  { id: 'grand', label: 'Badge set', weight: 50 },
   { id: 'scarf', label: 'Scarf', weight: 100 },
   { id: 'badge', label: 'Badge', weight: 6850 },
   { id: 'tattoo', label: 'Tattoo Sticker', weight: 1000 },
@@ -12,7 +12,7 @@ const ordinaryCategories = new Map([
 ]);
 
 export function prizeCategory(product) {
-  if (product.active === false || product.pending || !Number.isInteger(product.stock) ||
+  if (product.active !== true || product.pending || !Number.isInteger(product.stock) ||
       product.stock <= 0 || !Number.isInteger(product.price_cents) || product.price_cents <= 0) return null;
   if (product.category === 'Sets') return 'grand';
   if (product.category === 'Scarves') return 'scarf';
@@ -67,4 +67,4 @@ export const demoProducts = [
   ['DEMO-T01', 'Sample tattoo sticker', 'Tattoo stickers', 600],
   ['DEMO-W01', 'Sample wristband', 'Wristbands', 600],
   ['DEMO-G01', 'Sample string bag', 'Bags', 600],
-].map(([code,name,category,price_cents]) => ({code,name,category,price_cents,stock:5}));
+].map(([code,name,category,price_cents]) => ({code,name,category,price_cents,stock:5,active:true}));

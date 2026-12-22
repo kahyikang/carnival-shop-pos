@@ -1,7 +1,7 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=all-sets';
+import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes} from './gacha-pool.js?v=packed-capsules';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
@@ -104,16 +104,38 @@ function capsule(item, showPhoto) {
   return element;
 }
 
-function scatterPosition(code, index) {
-  let seed = 0;
-  for (const character of code) seed = (seed * 31 + character.codePointAt(0)) >>> 0;
-  // Spread the centres across the glass, then vary them by item code for a stable pile.
-  const offsetX = (seed & 255) / 255;
-  const offsetY = ((seed >>> 8) & 255) / 255;
-  const x = 8 + 84 * ((index * 0.618 + offsetX * 0.24) % 1);
-  const y = 47 + 45 * Math.sqrt((index * 0.414 + offsetY * 0.25) % 1);
-  const size = 0.82 + ((seed >>> 16) & 255) / 850;
-  return {x,y,size};
+function layoutCapsules() {
+  const tray=$('capsules');
+  const balls=[...tray.children];
+  const {clientWidth:width,clientHeight:height}=tray;
+  if (!balls.length||!width||!height) return;
+
+  const spacing=1.08;
+  const rowSpacing=spacing*Math.sqrt(3)/2;
+  let best={columns:1,rows:1,size:0};
+  // Try alternating full and inset rows, then use the largest capsule diameter that fits.
+  for (let columns=Math.min(2,balls.length);columns<=balls.length;columns++) {
+    const pairCapacity=2*columns-1;
+    const pairs=Math.floor((balls.length-1)/pairCapacity);
+    const rows=pairs*2+(balls.length-pairs*pairCapacity>columns?2:1);
+    const size=Math.min(60,width/(1+(columns-1)*spacing),height/(1+(rows-1)*rowSpacing));
+    if (size>best.size) best={columns,rows,size};
+  }
+  const {columns,rows,size}=best;
+  const step=size*spacing, rowStep=size*rowSpacing;
+  const left=(width-(columns-1)*step)/2;
+  const top=height-size/2-(rows-1)*rowStep;
+  tray.style.setProperty('--capsule-size',size+'px');
+  let index=0;
+  for (let row=0;row<rows;row++) {
+    const inset=row%2;
+    const capacity=columns-inset;
+    const count=Math.min(capacity,balls.length-index);
+    const offset=inset/2+Math.floor((capacity-count)/2);
+    for (let column=0;column<count;column++) {
+      Object.assign(balls[index++].style,{left:left+(offset+column)*step+'px',top:top+row*rowStep+'px'});
+    }
+  }
 }
 
 function renderCapsules(pool) {
@@ -129,17 +151,13 @@ function renderCapsules(pool) {
     }
   }
   const usedPhotos = new Set();
-  const scattered = items.map((item,index)=>({item,index,...scatterPosition(item.code,index)}));
-  scattered.sort((first,second)=>first.y-second.y);
-  $('capsules').replaceChildren(...scattered.map(({item,index,x,y,size}) => {
+  $('capsules').replaceChildren(...items.map(item => {
     const photo = item.photo_revision?'upload:'+item.code:prizePhoto(item);
     const element = capsule(item, !photo || !usedPhotos.has(photo));
     if (photo) usedPhotos.add(photo);
-    Object.assign(element.style,{left:x+'%',top:y+'%'});
-    element.style.setProperty('--size-factor',size);
-    element.style.setProperty('--delay', -index/4+'s');
     return element;
   }));
+  layoutCapsules();
 }
 
 function loadCabinetDecals() {
@@ -248,6 +266,8 @@ async function catchCapsule(selected) {
   target.classList.remove('target');
   if (target.querySelector('.capsule-code')) target.replaceChildren(artwork(selected));
   target.style.setProperty('--capture-width',width+'px');
+  target.style.removeProperty('left');
+  target.style.removeProperty('top');
   $('carried').append(target);
   await moveClaw([[x,grabHeight],[x,home],[50,home],[50,39]],catchTiming.lift);
   await releaseCapsule(target);
@@ -409,6 +429,7 @@ document.addEventListener('fullscreenchange',()=>{
 
 try {
   loadCabinetDecals();
+  new ResizeObserver(()=>{if (phase!=='rolling') layoutCapsules();}).observe($('capsules'));
   const saved=JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
   if (saved) {
     if (!prizes.some(prize=>prize.id===saved.category)||typeof saved.code!=='string'||typeof saved.name!=='string') throw Error();

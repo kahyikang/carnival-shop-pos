@@ -40,6 +40,8 @@ In the live POS, open the shop and choose **Gacha Machine**. It opens on the sam
 
 Category odds are 0.5% set, 1% scarf, 68.5% badge, and 10% each tattoo sticker, wristband and bag. Active, in-stock items in Sets and Scarves can participate once their price is confirmed and any pending hold is cleared. Ordinary prizes must cost RM6. The machine refreshes capsules and product photos every eight seconds while visible and idle, and rechecks stock before each draw. The machine pauses when stock cannot be read or any of the six pools is empty.
 
+The glass shows one capsule per eligible merchandise code in staggered rows. Capsule size follows the available space so each prize remains visible on smaller screens.
+
 Local browser checks cover the responsive machine, fullscreen, stock failures, prize reveal, keeping the same prize after reload, and use of the stock-reading RPC only.
 
 For a database-backed Admin and cashier preview with fictional inventory:
