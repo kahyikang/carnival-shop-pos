@@ -255,3 +255,7 @@ select to_regprocedure('pos_private.can_delete_merchandise(pos_private.products)
 Expect both values to be true. A failed migration rolls back. To disable deletion after a successful migration, with separate approval restore the pre-migration Admin mutation and inventory list function definitions. Keep the updated audit history and reserved codes. Recover deleted merchandise or photos from a backup to a separate database for review.
 
 If an earlier copy failed with `Unrecognized Admin mutation at merchandise deletion step 3`, rerun the full updated 015 script in a fresh SQL Editor tab. The updated script locates the merchandise field validation independently of stock action formatting.
+
+## Restore an item's original code
+
+[Migration 016](016_restore_original_item_code.sql) lets Admin restore a merchandise record's own original code if no other record currently uses it. Retired codes remain reserved against other records, and deleted merchandise stays deleted. The script updates the Admin function without renaming any products. After approval, run it in Supabase SQL Editor, then use **Admin → Edit → Item code** to save the original code. Past receipts retain their recorded codes.

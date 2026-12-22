@@ -429,5 +429,28 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.equal(retained.lines[0].code,soldOut.code);
     const openingStockItem=(await adminProducts()).find(product=>product.code===renamed.product.code);
     assert.equal(openingStockItem.can_delete,false);
+
+    const restoreMigration=await readFile(new URL('../../db/migrations/016_restore_original_item_code.sql',import.meta.url),'utf8');
+    await owner.query(restoreMigration);await owner.query(restoreMigration);
+    const recode=(product,code)=>({...deleteRequest(product),p_action:'edit',p_data:{code},p_reason:'Fictional code correction'});
+    const unrelated=await db.rpc('pos_admin_mutate',recode(soldOut,'2026-B01'));
+    assert.match(unrelated.error,/previously used/);
+
+    const restore=recode(openingStockItem,'2026-B01');
+    const restored=await db.rpc('pos_admin_mutate',restore);
+    assert.equal(restored.status,'applied',restored.error);
+    assert.deepEqual([restored.product.code,restored.product.original_code,restored.product.stock,restored.product.price_cents],
+      ['2026-B01','2026-B01',openingStockItem.stock,openingStockItem.price_cents]);
+    assert.deepEqual(await db.rpc('pos_admin_mutate',restore),restored);
+    const cancelled=(await db.rpc('pos_sales',{p_token:shopToken})).find(record=>record.id===offCamp.p_id);
+    assert.deepEqual(cancelled.lines,historicalSale.lines);
+    assert.equal(cancelled.status,'cancelled');
+
+    const renamedAgain=await db.rpc('pos_admin_mutate',recode(restored.product,'FICTIONAL-CODE-AGAIN'));
+    assert.equal(renamedAgain.status,'applied',renamedAgain.error);
+    const reservedAlternate=await db.rpc('pos_admin_mutate',recode(renamedAgain.product,renamed.product.code));
+    assert.match(reservedAlternate.error,/previously used/);
+    const restoredAgain=await db.rpc('pos_admin_mutate',recode(renamedAgain.product,'2026-B01'));
+    assert.equal(restoredAgain.status,'applied',restoredAgain.error);
   });
 });
