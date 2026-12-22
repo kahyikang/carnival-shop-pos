@@ -78,7 +78,10 @@ function photoMarkup({code,original_code,photo_revision:revision,product_id}, th
 }
 function drawCatalog(){
  const q=$('search').value.toLowerCase(),cat=$('category').value,year=$('year').value,g=$('gacha').checked;
- const list=products.filter(p=>p.active!==false&&!p.pending&&p.stock>0&&p.price_cents!=null&&(!cat||p.category===cat)&&(!year||p.collection===year)&&(!g||eligiblePrize(p))&&(p.code+' '+p.name).toLowerCase().includes(q));
+ const available=products.filter(p=>p.active!==false&&!p.pending&&p.stock>0&&p.price_cents!=null);
+ const list=available.filter(p=>(!cat||p.category===cat)&&(!year||p.collection===year)&&(!g||eligiblePrize(p))&&(p.code+' '+p.name).toLowerCase().includes(q));
+ const count=list.length+' of '+available.length+' merchandise items';
+ if($('catalogCount').textContent!==count)$('catalogCount').textContent=count;
  $('products').innerHTML=list.map(p=>'<button class="product" data-code="'+esc(p.code)+'" '+((cart.get(productKey(p))||0)>=p.stock?'disabled':'')+'>'+photoMarkup(p)+'<strong class="item-code">'+esc(p.code)+'</strong><span class="prod-bottom"><span>'+p.stock+' available</span><b>'+money(p.price_cents)+'</b></span></button>').join('')||'<div class="empty">No available merchandise matches.</div>';
  images.hydrate($('products'));
 }

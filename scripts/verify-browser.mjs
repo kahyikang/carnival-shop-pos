@@ -124,6 +124,16 @@ try{
   `},sessionId);
   await send('Page.navigate',{url:base+'/?demo=1'},sessionId);
   await waitFor("document.querySelectorAll('.product').length===6");
+  assert.equal(await evaluate("document.getElementById('catalogCount').textContent"),'6 of 6 merchandise items');
+  await evaluate("document.getElementById('category').value='Badges';document.getElementById('category').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.getElementById('catalogCount').textContent"),'1 of 6 merchandise items');
+  await evaluate("document.getElementById('search').value='no matches';document.getElementById('search').dispatchEvent(new Event('input'))");
+  assert.equal(await evaluate("document.getElementById('catalogCount').textContent"),'0 of 6 merchandise items');
+  await evaluate(`for(const [id,event] of [['search','input'],['category','change']]){
+    const field=document.getElementById(id);field.value='';field.dispatchEvent(new Event(event));
+  }`);
+  assert.equal(await evaluate("document.getElementById('catalogCount').textContent"),'6 of 6 merchandise items');
+  checks.push('checkout merchandise count updates with search and filters');
   assert.equal(await evaluate("document.getElementById('orderDate').value"),'2026-12-20');
   await evaluate("document.getElementById('orderDate').value='2026-12-23';document.getElementById('orderDate').dispatchEvent(new Event('change'))");
   assert.match(await evaluate("document.getElementById('connection').textContent"),/DEMO/);
@@ -144,6 +154,7 @@ try{
   await click('#gacha');
   await closeAction('accept');
   await waitFor("document.getElementById('gacha').checked && document.getElementById('cartCount').textContent==='0'");
+  assert.equal(await evaluate("document.getElementById('catalogCount').textContent"),'5 of 6 merchandise items');
   await click('#gacha');
   await click('[data-code="DEMO-B01"]');
   await click('#clear');
