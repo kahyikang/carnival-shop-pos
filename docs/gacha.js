@@ -107,10 +107,10 @@ function capsule(item, showPhoto) {
 function layoutCapsules() {
   const tray=$('capsules');
   const balls=[...tray.children];
-  const {clientWidth:width,clientHeight:height}=tray;
+  const {width,height}=tray.getBoundingClientRect();
   if (!balls.length||!width||!height) return;
 
-  const spacing=1.08;
+  const spacing=1.04;
   const rowSpacing=spacing*Math.sqrt(3)/2;
   let best={columns:1,rows:1,size:0};
   // Try alternating full and inset rows, then use the largest capsule diameter that fits.
@@ -118,7 +118,7 @@ function layoutCapsules() {
     const pairCapacity=2*columns-1;
     const pairs=Math.floor((balls.length-1)/pairCapacity);
     const rows=pairs*2+(balls.length-pairs*pairCapacity>columns?2:1);
-    const size=Math.min(60,width/(1+(columns-1)*spacing),height/(1+(rows-1)*rowSpacing));
+    const size=Math.min(66,width/(1+(columns-1)*spacing),height/(1+(rows-1)*rowSpacing));
     if (size>best.size) best={columns,rows,size};
   }
   const {columns,rows,size}=best;
