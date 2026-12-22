@@ -382,6 +382,13 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.match(outcomes.find(result=>result.status==='rejected').error,/Item code already exists/);
 
     const deleteMigration=await readFile(new URL('../../db/migrations/015_delete_unused_merchandise.sql',import.meta.url),'utf8');
+    const mutationSql=(await owner.query("select pg_get_functiondef('public.pos_admin_mutate(text,text,uuid,text,text,bigint,jsonb,text)'::regprocedure) as definition")).rows[0].definition;
+    const reformattedMutation=mutationSql.replace(
+      /begin\s+if p_action in \('add_stock','reduce_stock'\) then/,
+      "begin\n\n\tIF p_action IN ('add_stock', 'reduce_stock') THEN",
+    );
+    assert.notEqual(reformattedMutation,mutationSql);
+    await owner.query(reformattedMutation);
     await owner.query(deleteMigration);await owner.query(deleteMigration);
     const adminProducts=async()=> (await db.rpc('pos_admin_products',session)).products;
     const deleteRequest=product=>({...session,p_id:crypto.randomUUID(),p_action:'delete',p_code:product.code,
@@ -394,6 +401,8 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     assert.match(staleDelete.error,/Product changed/);
     const deletion=deleteRequest(withPhoto.product);
     await assert.rejects(db.rpc('pos_admin_mutate',{...deletion,p_admin_token:'invalid'}),/Administrator access expired/);
+    const unexpectedDelete=await db.rpc('pos_admin_mutate',{...deletion,p_id:crypto.randomUUID(),p_data:{quantity:1}});
+    assert.match(unexpectedDelete.error,/Unexpected merchandise field/);
     const deleted=await db.rpc('pos_admin_mutate',deletion);
     assert.equal(deleted.deleted,true,deleted.error);
     assert.deepEqual(await db.rpc('pos_admin_mutate',deletion),deleted);

@@ -253,3 +253,5 @@ select to_regprocedure('pos_private.can_delete_merchandise(pos_private.products)
 ```
 
 Expect both values to be true. A failed migration rolls back. To disable deletion after a successful migration, with separate approval restore the pre-migration Admin mutation and inventory list function definitions. Keep the updated audit history and reserved codes. Recover deleted merchandise or photos from a backup to a separate database for review.
+
+If an earlier copy failed with `Unrecognized Admin mutation at merchandise deletion step 3`, rerun the full updated 015 script in a fresh SQL Editor tab. The updated script locates the merchandise field validation independently of stock action formatting.

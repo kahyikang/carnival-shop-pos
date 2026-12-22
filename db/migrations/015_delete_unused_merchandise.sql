@@ -47,14 +47,16 @@ declare
   history text:=pg_get_functiondef('public.pos_admin_history(text,text,text,integer,integer)'::regprocedure);
   anchors text[]:=array[
     $anchor$'create','edit','add_stock','reduce_stock','set_active')$anchor$,
-    $anchor$when 'set_active' then array['active'] else array['quantity'] end;$anchor$,
-    $anchor$begin
-    if p_action in ('add_stock','reduce_stock') then$anchor$
+    $anchor$when 'set_active' then array['active'] else array['quantity'] end;$anchor$
   ];
   replacements text[]:=array[
     $sql$'create','edit','add_stock','reduce_stock','set_active','delete')$sql$,
-    $sql$when 'set_active' then array['active'] when 'delete' then array[]::text[] else array['quantity'] end;$sql$,
-    $sql$if p_action='delete' then
+    $sql$when 'set_active' then array['active'] when 'delete' then array[]::text[] else array['quantity'] end;$sql$
+  ];
+  field_validation constant text :=
+    $pattern$raise[[:space:]]+exception[[:space:]]+'Unexpected merchandise field'[[:space:]]*;[[:space:]]*end[[:space:]]+if[[:space:]]*;$pattern$;
+  delete_branch constant text := $sql$
+  if p_action='delete' then
     if not pos_private.can_delete_merchandise(r) then
       raise exception 'Only items added in Admin or by image import with no stock or sales history can be deleted. Use Deactivate instead.';
     end if;
@@ -67,10 +69,7 @@ declare
     delete from pos_private.products where code=p_code;
     update pos_private.admin_requests set result=response_data where request_id=p_id;
     return response_data;
-  end if;
-  begin
-    if p_action in ('add_stock','reduce_stock') then$sql$
-  ];
+  end if;$sql$;
   i integer;
 begin
   mutation:=replace(mutation,chr(13),'');
@@ -81,6 +80,11 @@ begin
       end if;
       mutation:=replace(mutation,anchors[i],replacements[i]);
     end loop;
+    -- Insert after field validation without relying on the formatting of stock actions.
+    if (select count(*) from regexp_matches(mutation,field_validation,'g'))<>1 then
+      raise exception 'Unrecognized Admin merchandise field validation';
+    end if;
+    mutation:=regexp_replace(mutation,'('||field_validation||')',$replace$\1$replace$||delete_branch);
     execute mutation;
   end if;
   if strpos(history,'coalesce(c.code,c.deleted_code)')=0 then
