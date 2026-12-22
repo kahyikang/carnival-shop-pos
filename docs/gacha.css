@@ -105,8 +105,21 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffdc69;outline-offset:4p
 .result[data-category="grand"]{border-color:#fbd268;box-shadow:0 0 48px #ffc451a6}
 .result[data-category="scarf"]{border-color:#c09afc;box-shadow:0 0 40px #ab76ffb0}
 .result h2{margin:0;color:var(--gold);font-size:clamp(1.2rem,4vw,2.6rem)}
-.result strong{font-size:clamp(1rem,2.7vw,1.6rem)}
 .result p{margin:0}
+.prize-stars{
+  display:flex;
+  gap:4px;
+  color:var(--gold);
+  font-size:clamp(1.25rem,4.4vw,2rem);
+  line-height:1.1;
+  text-shadow:0 0 12px #ffbf6399;
+}
+.celebrating .prize-stars span{animation:prize-star .44s var(--star-delay) both}
+@keyframes prize-star{
+  0%{opacity:0;transform:translateY(12px) scale(.35)}
+  70%{transform:translateY(-2px) scale(1.2)}
+  100%{opacity:1;transform:none}
+}
 .reveal-capsule{--prize-size:min(31vw,146px);position:relative;flex:none;width:var(--prize-size);height:var(--prize-size)}
 .prize-image{
   width:100%;height:100%;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);

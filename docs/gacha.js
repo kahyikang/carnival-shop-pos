@@ -2,7 +2,7 @@ import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
 import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=packed-capsules';
-import {createDoorGame} from './gacha-reel.js?v=1';
+import {createDoorGame} from './gacha-reel.js?v=shared-prize';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
@@ -19,6 +19,7 @@ const demoPhotos = new Map([
 ]);
 const catchTiming = {sweep:2300, descend:1350, grip:380, lift:2200, release:770};
 const stockRefreshMs = 8000;
+const starCounts={badge:2,tattoo:3,wristband:3,bag:3,scarf:4,grand:5};
 const icons = {
   grand:'<path fill="#d18b12" d="M4 9h24v20H4z"/><path fill="#ffe082" d="M3 5h26v8H3z"/><path stroke="#a34d2c" stroke-width="3" d="M16 5v24m-12-12h24"/>',
   scarf:'<path fill="#7850bf" d="m6 4 9 3-3 12 6-3 3-12 7 3-5 21-9 1-3-4-8 2z"/><path stroke="#ffc857" stroke-width="3" d="m5 22 7-2m8 4 5-2"/>',
@@ -39,14 +40,12 @@ let audio;
 window.opener = null;
 if (demo) $('posLink').href = './index.html?demo=1';
 const doorGame=door?createDoorGame({
-  stage:$('doorStage'),reel:$('doorReel'),track:$('reelTrack'),stars:$('prizeStars'),
+  stage:$('doorStage'),reel:$('doorReel'),track:$('reelTrack'),
   artwork,random:randomBelow,reducedMotion,
 }):null;
 if(door){
   $('arcade').dataset.game='door';
   $('machineTitle').textContent='Anywhere Door';
-  $('prizeName').hidden=true;
-  $('prizeCategory').hidden=true;
   document.title='Anywhere Door · Carnival Shop';
   $('unlock').href='./index.html?open=gacha-door';
   $('gameLink').textContent='Gacha Claw';
@@ -336,13 +335,17 @@ function reveal(item, animate = true) {
   $('result').dataset.category=category.id;
   $('result').dataset.code=item.code;
   $('result').classList.toggle('celebrating',animate);
-  $('prizeTitle').textContent=doorGame?'Congratulations!':
-    category.id==='grand'?'GRAND PRIZE':category.id==='scarf'?'SECOND GRAND PRIZE':'Congratulations!';
   $('prizeImage').replaceChildren(artwork(item));
-  $('prizeName').textContent=item.name;
   $('prizeCode').textContent=item.code;
-  $('prizeCategory').textContent=category.label;
-  doorGame?.showStars(item);
+  const stars=$('prizeStars'),count=starCounts[category.id];
+  stars.setAttribute('aria-label',count+' stars out of 5');
+  stars.replaceChildren(...Array.from({length:count},(_,index)=>{
+    const star=document.createElement('span');
+    star.textContent='★';
+    star.setAttribute('aria-hidden','true');
+    star.style.setProperty('--star-delay',index*110+'ms');
+    return star;
+  }));
   $('result').hidden=false;
   $('carried').replaceChildren();
   setPhase('result',demo?'Demo mode':'');

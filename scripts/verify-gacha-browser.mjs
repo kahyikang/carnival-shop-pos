@@ -169,15 +169,16 @@ try {
   await waitFor("document.querySelector('#prizeImage img')?.naturalWidth>0");
   assert.equal(await evaluate("new URL(document.querySelector('#prizeImage img').src).pathname"),'/item-photos/2016-P02.jpg');
   assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
-  assert.match(await evaluate("document.getElementById('prizeTitle').textContent"),/GRAND PRIZE/);
+  assert.equal(await evaluate("document.getElementById('prizeTitle').textContent"),'Congratulations!');
+  assert.equal(await evaluate("document.getElementById('prizeStars').getAttribute('aria-label')"),'5 stars out of 5');
   assert.deepEqual(await evaluate('window.calls.slice('+callsBeforeDraw+')'),['pos_stock']);
   await snapshot('grand-prize');
   await browser.reload();
   await waitFor("document.getElementById('result')?.hidden===false");
   assert.equal(await evaluate("document.getElementById('prizeCode').textContent"),'2016-P02');
   assert.deepEqual(await evaluate('window.calls'),[]);
-  for (const width of [320,1440]) {
-    await viewport(width);
+  for (const [width,height] of [[320,640],[1280,650],[1366,768],[1440,900]]) {
+    await viewport(width,height);
     for (const [path,portrait] of [['./assets/gacha/gian.png',true],['./item-photos/2014-B04.jpg',false]]) {
       await evaluate(`document.querySelector('#prizeImage img').src=${JSON.stringify(path)}`);
       await waitFor("document.querySelector('#prizeImage img').complete && document.querySelector('#prizeImage img').naturalWidth>0");
@@ -189,11 +190,12 @@ try {
           square:Math.abs(frame.width-frame.height)<1,
           fits:bounds.left>=frame.left-1 && bounds.right<=frame.right+1 &&
             bounds.top>=frame.top-1 && bounds.bottom<=frame.bottom+1,
+          clearOfTitle:frame.bottom<document.getElementById('prizeTitle').getBoundingClientRect().top,
           fit:getComputedStyle(image).objectFit,
           portrait:image.naturalHeight>image.naturalWidth,
         };
       })()`);
-      assert.deepEqual(size,{square:true,fits:true,fit:'contain',portrait});
+      assert.deepEqual(size,{square:true,fits:true,clearOfTitle:true,fit:'contain',portrait});
     }
     await noOverflow('Prize result '+width);
   }
@@ -243,7 +245,7 @@ try {
   assert.equal(await evaluate("document.getElementById('prizeStars').getAttribute('aria-label')"),'5 stars out of 5');
   assert.equal(await evaluate("document.querySelectorAll('#prizeStars span').length"),5);
   assert.equal(await evaluate("document.getElementById('prizeTitle').textContent"),'Congratulations!');
-  assert.equal(await evaluate("document.getElementById('prizeName').hidden && document.getElementById('prizeCategory').hidden"),true);
+  assert.equal(await evaluate("document.querySelector('#prizeName,#prizeCategory')"),null);
   const firstReel=await evaluate("[...document.getElementById('reelTrack').children].map(card=>card.dataset.code)");
   for(const [width,height] of [[1440,900],[1366,768],[1280,650],[768,1000],[390,844],[320,640]]){
     await viewport(width,height);

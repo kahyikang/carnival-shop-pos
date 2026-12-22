@@ -1,4 +1,3 @@
-const starCounts={badge:2,tattoo:3,wristband:3,bag:3,scarf:4,grand:5};
 const scrollTime=5000;
 
 export function createReel(items,winner,random,previous=[]){
@@ -17,7 +16,7 @@ export function createReel(items,winner,random,previous=[]){
   return {cards,stop};
 }
 
-export function createDoorGame({stage,reel,track,stars,artwork,random,reducedMotion}){
+export function createDoorGame({stage,reel,track,artwork,random,reducedMotion}){
   const camera=stage.querySelector('.door-camera');
   const leaf=stage.querySelector('.door-leaf');
   let previous=[];
@@ -62,28 +61,13 @@ export function createDoorGame({stage,reel,track,stars,artwork,random,reducedMot
     winnerCard.classList.add('is-winner');
   }
 
-  function showStars(item){
-    const count=starCounts[item.category];
-    stars.setAttribute('role','img');
-    stars.setAttribute('aria-label',count+' stars out of 5');
-    stars.replaceChildren(...Array.from({length:count},(_,index)=>{
-      const star=document.createElement('span');
-      star.textContent='★';
-      star.setAttribute('aria-hidden','true');
-      star.style.setProperty('--star-delay',index*110+'ms');
-      return star;
-    }));
-    stars.hidden=false;
-  }
-
   function reset(){
     stage.hidden=false;
     reel.hidden=true;
-    stars.hidden=true;
     winnerCard=undefined;
     for(const element of [leaf,camera,track]) for(const animation of element.getAnimations()) animation.cancel();
     track.replaceChildren();
   }
 
-  return {roll,showStars,reset,updateWinner:item=>{if(winnerCard)writeCard(winnerCard,item);}};
+  return {roll,reset,updateWinner:item=>{if(winnerCard)writeCard(winnerCard,item);}};
 }
