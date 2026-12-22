@@ -238,3 +238,18 @@ from pg_constraint where confrelid='pos_private.products'::regclass and contype=
 ```
 
 Expect both values to be true, and the sale lines, movements, product changes and product photos links to be validated with update type `c` (cascade). If the script fails, its transaction rolls back. If the editor needs to be disabled after a successful migration, republish the previous Admin page while keeping the updated database, receipt snapshots and current product codes for cancellation and audit history.
+
+## Delete unused merchandise records
+
+[Migration 015](015_delete_unused_merchandise.sql) follows migration 014. It enables **Delete** in Admin for merchandise added in Admin or by image filename import that has zero opening stock, zero on-hand stock and no sales or stock movements. Items with stock or history can be deactivated. Confirmed deletion removes the record and any JPEG uploaded through Admin. The audit entries remain visible in **Inventory history**, and the deleted item code stays reserved.
+
+After approval, take a backup and apply the full script in Supabase SQL Editor. Refresh Admin to see Delete on eligible items. Verify without deleting any live merchandise:
+
+```sql
+select to_regprocedure('pos_private.can_delete_merchandise(pos_private.products)') is not null as delete_check_exists,
+  position('pos_private.can_delete_merchandise(r)' in pg_get_functiondef(
+    'public.pos_admin_mutate(text,text,uuid,text,text,bigint,jsonb,text)'::regprocedure
+  )) > 0 as delete_mutation_enabled;
+```
+
+Expect both values to be true. A failed migration rolls back. To disable deletion after a successful migration, with separate approval restore the pre-migration Admin mutation and inventory list function definitions. Keep the updated audit history and reserved codes. Recover deleted merchandise or photos from a backup to a separate database for review.

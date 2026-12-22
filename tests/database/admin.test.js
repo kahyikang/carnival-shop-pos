@@ -380,5 +380,45 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     ]);
     assert.equal(outcomes.filter(result=>result.status==='applied').length,1);
     assert.match(outcomes.find(result=>result.status==='rejected').error,/Item code already exists/);
+
+    const deleteMigration=await readFile(new URL('../../db/migrations/015_delete_unused_merchandise.sql',import.meta.url),'utf8');
+    await owner.query(deleteMigration);await owner.query(deleteMigration);
+    const adminProducts=async()=> (await db.rpc('pos_admin_products',session)).products;
+    const deleteRequest=product=>({...session,p_id:crypto.randomUUID(),p_action:'delete',p_code:product.code,
+      p_expected_version:product.version,p_data:{},p_reason:'Fictional removal'});
+    const imported=(await adminProducts()).find(product=>product.code==='PS-01');
+    assert.equal(imported.can_delete,true);
+    const withPhoto=await db.rpc('pos_admin_mutate',{...deleteRequest(imported),p_action:'edit',p_data:{photo_jpeg:image}});
+    assert.equal(withPhoto.status,'applied',withPhoto.error);
+    const staleDelete=await db.rpc('pos_admin_mutate',deleteRequest(imported));
+    assert.match(staleDelete.error,/Product changed/);
+    const deletion=deleteRequest(withPhoto.product);
+    await assert.rejects(db.rpc('pos_admin_mutate',{...deletion,p_admin_token:'invalid'}),/Administrator access expired/);
+    const deleted=await db.rpc('pos_admin_mutate',deletion);
+    assert.equal(deleted.deleted,true,deleted.error);
+    assert.deepEqual(await db.rpc('pos_admin_mutate',deletion),deleted);
+    assert.deepEqual(await db.rpc('pos_admin_request',{...session,p_id:deletion.p_id}),deleted);
+    assert.equal((await adminProducts()).some(product=>product.code==='PS-01'),false);
+    assert.equal(await db.rpc('pos_item_photo',{p_token:shopToken,p_code:'PS-01'}),null);
+    const deletedHistory=await db.rpc('pos_admin_history',{...session,p_code:'PS-01',p_limit:50,p_offset:0});
+    assert.deepEqual(deletedHistory.entries.map(entry=>entry.action),['delete','edit']);
+    assert.equal(deletedHistory.entries[0].before_data.code,'PS-01');
+    const createEmpty={...deletion,p_id:crypto.randomUUID(),p_action:'create',p_expected_version:null,p_code:'FICTIONAL-SOLD-OUT',
+      p_data:{name:'Fictional sold out item',category:'Badges',collection:'Test',pending:false,active:true,price_cents:600}};
+    const recycle=await db.rpc('pos_admin_mutate',{...createEmpty,p_id:crypto.randomUUID(),p_code:'ps-01'});
+    assert.match(recycle.error,/code already exists/i);
+    const created=await db.rpc('pos_admin_mutate',createEmpty);
+    assert.equal(created.status,'applied',created.error);
+    const addedStock=await db.rpc('pos_admin_mutate',{...deleteRequest(created.product),p_action:'edit',p_data:{stock:1}});
+    assert.equal(addedStock.status,'applied',addedStock.error);
+    const sale=request({p_token:shopToken,p_items:[{code:created.product.code,qty:1}]});
+    await db.rpc('pos_checkout',sale);
+    const soldOut=(await adminProducts()).find(product=>product.code===created.product.code);
+    assert.deepEqual([soldOut.opening_stock,soldOut.stock,soldOut.can_delete],[0,0,false]);
+    assert.match((await db.rpc('pos_admin_mutate',deleteRequest(soldOut))).error,/Use Deactivate/);
+    const retained=(await db.rpc('pos_sales',{p_token:shopToken})).find(record=>record.id===sale.p_id);
+    assert.equal(retained.lines[0].code,soldOut.code);
+    const openingStockItem=(await adminProducts()).find(product=>product.code===renamed.product.code);
+    assert.equal(openingStockItem.can_delete,false);
   });
 });

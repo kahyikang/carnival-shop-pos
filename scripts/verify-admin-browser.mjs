@@ -269,6 +269,32 @@ try{
   assert.equal((await sqlRow('UI-RENAMED')).photo_revision,1);
   checks.push('Admin blocks case-insensitive duplicates, renames merchandise and shows the original code in history');
 
+  assert.equal(await evaluate("document.querySelector('[data-code=\"UI-RENAMED\"][data-action=\"delete\"]')"),null);
+  await click(action('UI-EMPTY','delete'));
+  await waitFor("document.getElementById('actionDialog').open && document.getElementById('actionTitle').textContent.includes('UI-EMPTY')");
+  await evaluate(`new Promise(resolve=>{
+    const dialog=document.getElementById('actionDialog');
+    dialog.addEventListener('close',()=>resolve(),{once:true});
+    dialog.querySelector('[value="cancel"]').click();
+  })`);
+  assert.ok(await sqlRow('UI-EMPTY'));
+  preview.faults.afterRpc=async({name,args,result,response})=>{
+    if(name==='pos_admin_mutate'&&args.p_action==='delete'&&result.deleted){response.writeHead(200).end('{');return true;}
+    return false;
+  };
+  await click(action('UI-EMPTY','delete'));
+  await waitFor("document.getElementById('actionDialog').open");
+  await click('#actionDialog [value="accept"]');
+  await waitFor("!document.getElementById('checkAdmin').disabled && !document.getElementById('adminPending').classList.contains('hidden')");
+  assert.equal(await sqlRow('UI-EMPTY'),undefined);
+  preview.faults.afterRpc=null;
+  await click('#checkAdmin');
+  await waitFor("document.getElementById('adminPending').classList.contains('hidden') && !document.querySelector('[data-product=\"UI-EMPTY\"]')");
+  await click('#allHistory');
+  await waitFor("document.getElementById('historyEntries').textContent.includes('UI-EMPTY · Deleted')");
+  await click('#historyDialog [data-close]');
+  checks.push('Admin confirms unused merchandise deletion, preserves the audit trail and recovers a lost response');
+
   await preview.database.owner.query("update pos_private.admin_sessions set expires_at=now()-interval '1 second'");
   await click('#refreshAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");await unlock();
   await click('#lockAdmin');await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");

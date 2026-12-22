@@ -67,7 +67,7 @@ export class AdminAccess {
 }
 
 const validRequest=request=>request&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(request.p_id)&&
-  ['create','edit','add_stock','reduce_stock','set_active'].includes(request.p_action)&&typeof request.p_code==='string'&&request.p_code===request.p_code.trim()&&request.p_code.length>=1&&request.p_code.length<=120&&
+  ['create','edit','add_stock','reduce_stock','set_active','delete'].includes(request.p_action)&&typeof request.p_code==='string'&&request.p_code===request.p_code.trim()&&request.p_code.length>=1&&request.p_code.length<=120&&
   typeof request.p_reason==='string'&&request.p_reason.trim().length>=1&&request.p_reason.trim().length<=200&&
   (request.p_action==='create'?request.p_expected_version===null:Number.isSafeInteger(request.p_expected_version)&&request.p_expected_version>0)&&
   request.p_data&&typeof request.p_data==='object'&&!Array.isArray(request.p_data);
@@ -94,6 +94,7 @@ export class AdminOperation {
     const expectedCode=request.p_action==='edit'?request.p_data.code??request.p_code:request.p_code;
     const product=result.product;
     return result.status==='applied'&&result.action===request.p_action&&product?.code===expectedCode&&
+      (request.p_action!=='delete'||result.deleted===true)&&
       Number.isSafeInteger(product.stock)&&product.stock>=0&&Number.isSafeInteger(product.version)&&product.version>0;
   }
   async run(request){

@@ -2,7 +2,7 @@ import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages,encodeProductImage,jpegUrl} from './product-images.js';
 import {money} from './pricing.js?v=custom-flash';
 import {createRpc} from './checkout.js';
-import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=edit-item-code';
+import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=delete-unused-merchandise';
 import {confirmAction} from './confirm-dialog.js?v=1';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,7 +17,7 @@ function productPhoto(product) {
     (product.photo_revision?' data-photo-code="'+esc(product.code)+'" data-photo-revision="'+product.photo_revision+'"':'')+' alt="" loading="lazy">'
     : '<span class="admin-photo photo-missing">No photo</span>';
 }
-const actionNames={create:'Created',edit:'Edited',add_stock:'Added stock',reduce_stock:'Reduced stock',set_active:'Availability changed',legacy_adjustment:'Earlier adjustment',sale:'Sale',cancellation:'Cancellation'};
+const actionNames={create:'Created',edit:'Edited',add_stock:'Added stock',reduce_stock:'Reduced stock',set_active:'Availability changed',delete:'Deleted',legacy_adjustment:'Earlier adjustment',sale:'Sale',cancellation:'Cancellation'};
 const statusNames={active:'Active',inactive:'Inactive',pending:'Pending',unpriced:'Unpriced','out-of-stock':'Out of stock'};
 function notice(message,error=false){$('adminNotice').textContent=message;$('adminNotice').className='admin-notice'+(error?' error':'');}
 function closeDialogs(){for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();}
@@ -54,10 +54,16 @@ function renderPending(message=''){
   $('newProduct').disabled=frozen();$('saveProduct').disabled=frozen();$('saveStock').disabled=frozen();
   $('openPromotions').disabled=frozen();
 }
+function merchandiseActions(product){
+  const actions={edit:'Edit',set_active:product.active===false?'Activate':'Deactivate',history:'History'};
+  if(product.can_delete===true)actions.delete='Delete';
+  return Object.entries(actions).map(([action,label])=>'<button type="button" class="'+(action==='delete'?'danger':'secondary')+
+    '" data-action="'+action+'" data-code="'+esc(product.code)+'" '+(action!=='history'&&frozen()?'disabled':'')+'>'+label+'</button>').join('');
+}
 function drawProducts(){
   const filtered=filterMerchandise(products,{query:$('adminSearch').value,category:$('filterCategory').value,collection:$('filterCollection').value,status:$('filterStatus').value});
   $('productCount').textContent=filtered.length+' of '+products.length+' merchandise items';
-  $('adminProducts').innerHTML=filtered.map(product=>'<article class="merch-card" data-product="'+esc(product.code)+'">'+productPhoto(product)+'<h2>'+esc(product.code)+'</h2><div class="status-list">'+productStatuses(product).map(status=>'<span class="admin-status '+status+'">'+statusNames[status]+'</span>').join('')+'</div><div class="merch-details"><div><span>Selling price</span>'+(product.price_cents==null?'Unpriced':money(product.price_cents))+'</div><div><span>Unit cost</span>'+(product.cost_cents==null?'Unknown':money(product.cost_cents))+'</div><div><span>On hand</span><b>'+product.stock+'</b></div><div><span>Opening stock</span>'+product.opening_stock+'</div></div><div class="merch-actions">'+['edit','set_active','history'].map(action=>'<button type="button" class="secondary" data-action="'+action+'" data-code="'+esc(product.code)+'" '+(action!=='history'&&frozen()?'disabled':'')+'>'+({edit:'Edit',set_active:product.active===false?'Activate':'Deactivate',history:'History'})[action]+'</button>').join('')+'</div></article>').join('')||'<div class="empty">No merchandise matches these filters.</div>';
+  $('adminProducts').innerHTML=filtered.map(product=>'<article class="merch-card" data-product="'+esc(product.code)+'">'+productPhoto(product)+'<h2>'+esc(product.code)+'</h2><div class="status-list">'+productStatuses(product).map(status=>'<span class="admin-status '+status+'">'+statusNames[status]+'</span>').join('')+'</div><div class="merch-details"><div><span>Selling price</span>'+(product.price_cents==null?'Unpriced':money(product.price_cents))+'</div><div><span>Unit cost</span>'+(product.cost_cents==null?'Unknown':money(product.cost_cents))+'</div><div><span>On hand</span><b>'+product.stock+'</b></div><div><span>Opening stock</span>'+product.opening_stock+'</div></div><div class="merch-actions">'+merchandiseActions(product)+'</div></article>').join('')||'<div class="empty">No merchandise matches these filters.</div>';
   images.hydrate($('adminProducts'));
   renderPending();
 }
@@ -347,7 +353,9 @@ $('reloadProduct').onclick=async()=>{
 
 async function processResult(result){
   if(result.kind==='applied'){
-    closeDialogs();notice((actionNames[result.request.p_action]||'Saved')+' · '+result.result.product.code+' · On hand '+result.result.product.stock+'.');
+    closeDialogs();
+    const {product,deleted}=result.result;
+    notice((actionNames[result.request.p_action]||'Saved')+' · '+product.code+(deleted?'.':' · On hand '+product.stock+'.'));
   }else if(result.kind==='rejected'){
     $('productError').textContent=result.message;$('stockError').textContent=result.message;
     notice(result.message+(/changed on another device/i.test(result.message)?' Reload the latest values before saving again.':''),true);
@@ -402,9 +410,21 @@ $('stockForm').onsubmit=async event=>{
   await runChange({p_id:crypto.randomUUID(),p_action:'set_active',p_code:stockTarget.code,p_expected_version:stockTarget.version,
     p_data:{active:stockTarget.active===false},p_reason:$('stockReason').value.trim()||actionNames.set_active});
 };
+async function deleteMerchandise(product){
+  if(frozen()||!access.valid()||product.can_delete!==true)return;
+  if(!await confirmAction({
+    title:'Delete '+product.code+'?',
+    message:'This permanently removes the merchandise record and its uploaded photo.',
+    confirmLabel:'Delete item',destructive:true,
+  }))return;
+  if(frozen()||!access.valid())return;
+  await runChange({p_id:crypto.randomUUID(),p_action:'delete',p_code:product.code,p_expected_version:product.version,
+    p_data:{},p_reason:'Merchandise deleted'});
+}
 $('adminProducts').onclick=event=>{
   const button=event.target.closest('[data-action]');if(!button)return;const product=products.find(p=>p.code===button.dataset.code);if(!product)return;
   if(button.dataset.action==='edit')openProduct(product);else if(button.dataset.action==='history')openHistory(product.code);else if(button.dataset.action==='set_active')openAvailability(product);
+  else if(button.dataset.action==='delete')deleteMerchandise(product);
 };
 $('retryAdmin').onclick=()=>runChange();
 $('checkAdmin').onclick=async()=>{if(busy||!access.valid())return;busy=true;drawProducts();try{const action=()=>operation.reconcile();await processResult(navigator.locks?await navigator.locks.request('carnival-admin:'+config.supabaseUrl,action):await action())}catch(error){handleError(error)}finally{busy=false;drawProducts();renderAccess()}};
@@ -418,7 +438,8 @@ async function loadHistory(){
     const result=await rpc('pos_admin_history',{...access.auth(),p_code:historyCode,p_limit:50,p_offset:historyOffset});
     if(!access.valid())return;
     $('historyEntries').innerHTML=result.entries.map(entry=>{
-      const changes=entry.after_data?Object.entries(historyFields).filter(([key])=>!entry.before_data||JSON.stringify(entry.before_data[key])!==JSON.stringify(entry.after_data[key])).map(([key,label])=>'<div><b>'+label+':</b> '+(entry.before_data?esc(historyValue(key,entry.before_data[key]))+' → ':'')+esc(historyValue(key,entry.after_data[key]))+'</div>').join(''):'Before/after values were not recorded for this earlier movement.';
+      const changes=entry.action==='delete'?'<div><b>Item name:</b> '+esc(entry.before_data?.name)+'</div>':
+        entry.after_data?Object.entries(historyFields).filter(([key])=>!entry.before_data||JSON.stringify(entry.before_data[key])!==JSON.stringify(entry.after_data[key])).map(([key,label])=>'<div><b>'+label+':</b> '+(entry.before_data?esc(historyValue(key,entry.before_data[key]))+' → ':'')+esc(historyValue(key,entry.after_data[key]))+'</div>').join(''):'Before/after values were not recorded for this earlier movement.';
       return '<article class="history-entry"><h3>'+esc(entry.code)+' · '+esc(actionNames[entry.action]||entry.action)+(entry.delta?' · '+(entry.delta>0?'+':'')+entry.delta+' units':'')+'</h3><small>'+esc(malaysiaTime(entry.created_at))+'</small><small>Administrator / counter: '+esc(entry.actor_label||'Not recorded')+'</small><p>'+esc(entry.reason)+'</p><div class="history-changes">'+changes+'</div></article>';
     }).join('')||'<div class="empty">No inventory changes recorded.</div>';
     $('historyCount').textContent=(result.total?historyOffset+1:0)+'–'+Math.min(historyOffset+50,result.total)+' of '+result.total;
