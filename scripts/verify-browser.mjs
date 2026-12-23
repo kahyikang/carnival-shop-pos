@@ -296,6 +296,26 @@ try{
   await click('[data-tab="sales"]');
   await evaluate("document.getElementById('historyDay').value='2';document.getElementById('historyDay').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  const filterHistory=async(id,value,event='change')=>evaluate(`(()=>{
+    const field=document.getElementById(${JSON.stringify(id)});
+    field.value=${JSON.stringify(value)};
+    field.dispatchEvent(new Event(${JSON.stringify(event)}));
+  })()`);
+  await filterHistory('historyPayment','DuitNow QR');
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),0);
+  await filterHistory('historyDay','3');
+  assert.match(await evaluate("document.querySelector('#salesRows .sale-card').textContent"),/DuitNow QR/);
+  await filterHistory('historySearch','Fictional bank counter','input');
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),0);
+  await filterHistory('historyDay','');
+  await filterHistory('historyPayment','Bank Transfer');
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  await filterHistory('historySearch','','input');
+  await filterHistory('historyPayment','Cash');
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),2);
+  await filterHistory('historyDay','2');
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  checks.push('sales history combines payment method, camp day and search filters');
   const salesExport=await download('#salesCsv','carnival-sales.csv');
   assert.deepEqual(salesExport.headers,['Transaction','Time','Order date','Camp day','Cashier','Payment','Promotion','Promotion 2','Promotion 3','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);
   assert.equal(salesExport.rows.length,6);

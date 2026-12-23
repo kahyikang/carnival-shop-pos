@@ -105,13 +105,18 @@
                 </div><button id="salesCsv" class="secondary">Export sales CSV</button>
             </div>
             <p id="salesExportError" class="dialog-error" role="alert" hidden>Could not export the latest sales. Please try again.</p>
-            <div class="filters"><select id="historyDay">
+            <div class="filters"><select id="historyDay" aria-label="Filter by camp day">
                     <option value="">All camp days</option>
                     <option>1</option>
                     <option>2</option>
                     <option>3</option>
                     <option>4</option>
                     <option value="0">Outside camp dates</option>
+                </select><select id="historyPayment" aria-label="Filter by payment method">
+                    <option value="">All payment methods</option>
+                    <option>Cash</option>
+                    <option>DuitNow QR</option>
+                    <option>Bank Transfer</option>
                 </select><input id="historySearch" type="search" placeholder="Search transaction / cashier"
                     aria-label="Search history"></div>
             <div id="salesRows"></div>
@@ -164,7 +169,7 @@
         </form>
     </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=scarf-48"></script>
+    <script type="module" src="./app.js?v=sales-payment-filter"></script>
 </body>
 
 </html>
