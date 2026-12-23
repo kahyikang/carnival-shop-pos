@@ -351,6 +351,15 @@ try{
   await filterHistory('historyStatus','');
   await filterHistory('historyDay','2');
   assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  for(const period of ['morning','afternoon']){
+    await filterHistory('historyTime',period);
+    assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),0);
+    assert.equal(await evaluate("document.getElementById('historyCompletedTotal').textContent"),'RM0.00');
+  }
+  await filterHistory('historyTime','night');
+  assert.equal(await evaluate("document.querySelectorAll('.sale-card').length"),1);
+  assert.equal(await evaluate("document.getElementById('historyCompletedTotal').textContent"),'RM17.00');
+  await filterHistory('historyTime','');
   checks.push('sales history combines payment, status, day and search filters and totals matching sales');
   const salesExport=await download('#salesCsv','carnival-sales.csv');
   assert.deepEqual(salesExport.headers,['Transaction','Time','Order date','Camp day','Cashier','Payment','Promotion','Promotion 2','Promotion 3','Status','Subtotal RM','Discount RM','Total RM','Item code','Item name','Qty','Unit price RM']);

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#182f2c">
     <title>Carnival Shop POS</title>
-    <link rel="stylesheet" href="./style.css?v=receipt-preview">
+    <link rel="stylesheet" href="./style.css?v=sales-time-range">
 </head>
 
 <body>
@@ -122,6 +122,11 @@
                     <option value="">All statuses</option>
                     <option value="completed">Completed</option>
                     <option value="cancelled">Cancelled</option>
+                </select><select id="historyTime" aria-label="Filter by recorded time in Malaysia">
+                    <option value="">All times</option>
+                    <option value="morning">Morning · 6 am–1 pm</option>
+                    <option value="afternoon">Afternoon · 1 pm–7 pm</option>
+                    <option value="night">Night · 7 pm–6 am</option>
                 </select><input id="historySearch" type="search" placeholder="Search transaction / cashier"
                     aria-label="Search history"></div>
             <div class="filters" role="status">
@@ -186,7 +191,7 @@
         </form>
     </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=receipt-preview"></script>
+    <script type="module" src="./app.js?v=sales-time-range"></script>
 </body>
 
 </html>

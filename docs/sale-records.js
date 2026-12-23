@@ -6,6 +6,11 @@ const saleDateFormat=new Intl.DateTimeFormat('sv-SE',{
 });
 
 export const saleDate = timestamp => saleDateFormat.format(new Date(timestamp));
+export function saleTimeRange(timestamp){
+  const hour=Number(saleDateFormat.formatToParts(new Date(timestamp)).find(part=>part.type==='hour').value);
+  if(hour<6||hour>=19)return 'night';
+  return hour<13?'morning':'afternoon';
+}
 export const saleCode = sale => Number.isInteger(sale.sale_number)&&sale.sale_number>0
   ? 'CS-'+String(sale.camp_day).padStart(2,'0')+'-'+String(sale.sale_number).padStart(3,'0')
   : sale.id;

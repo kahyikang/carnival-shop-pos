@@ -1,5 +1,5 @@
 import {money,promotionLabel} from './pricing.js?v=scarf-48';
-import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=item-buy-free';
+import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate,saleTimeRange} from './sale-records.js?v=sales-time-range';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
 import {PromotionSelection} from './promotions.js?v=scarf-48';
@@ -342,9 +342,9 @@ async function loadSales(){
 }
 function drawSales(){
  const day=$('historyDay').value,payment=$('historyPayment').value,q=$('historySearch').value.toLowerCase();
- const status=$('historyStatus').value;
+ const status=$('historyStatus').value,time=$('historyTime').value;
  const matching=sales.filter(s=>(!day||s.camp_day===Number(day))&&(!payment||s.payment===payment)&&
-  (!status||s.status===status)&&
+  (!status||s.status===status)&&(!time||saleTimeRange(s.created_at)===time)&&
   (saleCode(s)+' '+s.id+' '+s.cashier+' '+(s.order_date??dateForCampDay(s.camp_day)??'')).toLowerCase().includes(q));
  const totals={completed:0,cancelled:0};
  for(const sale of matching)totals[sale.status]+=sale.total_cents;
@@ -354,7 +354,7 @@ function drawSales(){
  $('historyCancelledTotal').textContent=money(totals.cancelled);
  $('salesRows').innerHTML=matching.map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.sale_number?saleCode(s):s.id.slice(0,8))+' · '+esc(s.camp_day?'Day '+s.camp_day:'Outside camp')+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(s.order_date??dateForCampDay(s.camp_day)??'')+' · Recorded '+esc(saleDate(s.created_at))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(appliedPromotions(s.promotion,s).join(' · '))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+(itemBuyFreeLabel(s,l.code)?' · '+esc(itemBuyFreeLabel(s,l.code)):'')+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'
 }
-for(const id of ['historyDay','historyPayment','historyStatus'])$(id).onchange=drawSales;
+for(const id of ['historyDay','historyPayment','historyStatus','historyTime'])$(id).onchange=drawSales;
 $('historySearch').oninput=drawSales;
 const cancelSaleDialog=$('cancelSaleDialog');
 const cancelSaleForm=$('cancelSaleForm');

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {campDayFor,campDayFromDate,dateForCampDay,malaysiaDateValue} from '../docs/camp-day.js';
+import {saleTimeRange} from '../docs/sale-records.js';
 
 test('each editable camp date maps to its stored day and back',()=>{
   for(const day of [1,2,3,4])assert.equal(campDayFromDate(dateForCampDay(day)),day);
@@ -22,4 +23,16 @@ test('camp days switch at Malaysian midnight during 23–26 December 2026', () =
   ]) {
     assert.equal(campDayFor(new Date(instant)), expected, instant);
   }
+});
+
+test('sales time ranges follow Malaysian clock boundaries including overnight',()=>{
+  for(const [timestamp,range] of [
+    ['2026-12-22T21:59:59Z','night'],
+    ['2026-12-22T22:00:00Z','morning'],
+    ['2026-12-23T04:59:59Z','morning'],
+    ['2026-12-23T05:00:00Z','afternoon'],
+    ['2026-12-23T10:59:59Z','afternoon'],
+    ['2026-12-23T11:00:00Z','night'],
+    ['2026-12-23T16:00:00Z','night'],
+  ])assert.equal(saleTimeRange(timestamp),range,timestamp);
 });
