@@ -52,6 +52,7 @@ function syncOrderDate() {
 }
 function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();lastReceipt=null;$('viewReceipt').hidden=true;$('receiptDialog').close();$('receiptContent').replaceChildren();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
 function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');$('connection').textContent=online?'Shared database':'DEMO · not live';$('logout').classList.toggle('hidden',!online);}
+const codesInCategory=(items,category)=>new Set(items.filter(item=>item.category===category).map(item=>item.code));
 async function refreshStock(silent=false){
  const previousProducts=products;
  try{if(online)[products,flashCampaign]=await Promise.all([
@@ -60,9 +61,21 @@ async function refreshStock(silent=false){
  if(previousProducts.some(p=>!p.product_id)&&products.some(p=>p.product_id)&&cart.size&&!checkoutSession.pending){
   cart.clear();promotionSelection=new PromotionSelection();checkoutMessage='Stock codes were updated. Add the items to the order again.';
  }
- const f=$('category').value,y=$('year').value;$('category').innerHTML='<option value="">All categories</option>'+[...new Set(products.map(p=>p.category))].sort().map(v=>'<option>'+esc(v)+'</option>').join('');$('category').value=f;
+ const f=$('category').value,y=$('year').value;
+ const categories=[...new Set(products.map(p=>p.category))].sort();
+ const categoryOptions='<option value="">All categories</option>'+categories.map(v=>'<option>'+esc(v)+'</option>').join('');
+ $('category').innerHTML=categoryOptions;$('category').value=f;
+ const historyFilter=$('historyCategory'),selectedCategory=historyFilter.value;
+ if(historyFilter.options.length!==categories.length+1||categories.some((category,index)=>historyFilter.options[index+1].value!==category)){
+  historyFilter.innerHTML=categoryOptions;
+  historyFilter.value=categories.includes(selectedCategory)?selectedCategory:'';
+ }
  $('year').innerHTML='<option value="">All collections</option>'+[...new Set(products.map(p=>p.collection))].sort().map(v=>'<option>'+esc(v)+'</option>').join('');$('year').value=y;
  drawCatalog();drawCart();drawInventory();if(!silent)notice('Stock refreshed.');
+ if(selectedCategory){
+  const previous=codesInCategory(previousProducts,selectedCategory),current=codesInCategory(products,selectedCategory);
+  if(previous.size!==current.size||[...previous].some(code=>!current.has(code)))drawSales();
+ }
  if(online){
   const previousCodes=new Map(previousProducts.map(p=>[p.product_id,p.code]));
   if(products.some(p=>p.product_id&&previousCodes.has(p.product_id)&&previousCodes.get(p.product_id)!==p.code))await loadSales();
@@ -343,8 +356,10 @@ async function loadSales(){
 function drawSales(){
  const day=$('historyDay').value,payment=$('historyPayment').value,q=$('historySearch').value.toLowerCase();
  const status=$('historyStatus').value,time=$('historyTime').value;
+ const category=$('historyCategory').value,categoryCodes=category?codesInCategory(products,category):null;
  const matching=sales.filter(s=>(!day||s.camp_day===Number(day))&&(!payment||s.payment===payment)&&
   (!status||s.status===status)&&(!time||saleTimeRange(s.created_at)===time)&&
+  (!categoryCodes||s.lines.some(line=>categoryCodes.has(line.code)))&&
   (saleCode(s)+' '+s.id+' '+s.cashier+' '+(s.order_date??dateForCampDay(s.camp_day)??'')).toLowerCase().includes(q));
  const totals={completed:0,cancelled:0};
  for(const sale of matching)totals[sale.status]+=sale.total_cents;
@@ -354,7 +369,7 @@ function drawSales(){
  $('historyCancelledTotal').textContent=money(totals.cancelled);
  $('salesRows').innerHTML=matching.map(s=>'<div class="sale-card"><div class="section-heading"><div><b>'+esc(s.sale_number?saleCode(s):s.id.slice(0,8))+' · '+esc(s.camp_day?'Day '+s.camp_day:'Outside camp')+'</b><br><small>'+esc(s.cashier)+' · '+esc(s.payment)+' · '+esc(s.order_date??dateForCampDay(s.camp_day)??'')+' · Recorded '+esc(saleDate(s.created_at))+'</small></div><div><b>'+money(s.total_cents)+'</b><br><span class="status '+(s.status==='cancelled'?'out':'')+'">'+esc(s.status)+'</span></div></div><details><summary>Order details</summary><p>Promotion: '+esc(appliedPromotions(s.promotion,s).join(' · '))+' · Discount: '+money(s.discount_cents)+'</p>'+s.lines.map(l=>'<div class="top-line"><span>'+esc(l.code)+' · '+esc(l.name)+(itemBuyFreeLabel(s,l.code)?' · '+esc(itemBuyFreeLabel(s,l.code)):'')+'</span><b>×'+l.quantity+'</b></div>').join('')+(s.status==='completed'?'<button class="secondary cancel" data-cancel="'+esc(s.id)+'">Cancel sale (admin)</button>':'<p>Reason: '+esc(s.cancellation_reason)+'</p>')+'</details></div>').join('')||'<div class="empty">No transactions found.</div>'
 }
-for(const id of ['historyDay','historyPayment','historyStatus','historyTime'])$(id).onchange=drawSales;
+for(const id of ['historyDay','historyPayment','historyStatus','historyTime','historyCategory'])$(id).onchange=drawSales;
 $('historySearch').oninput=drawSales;
 const cancelSaleDialog=$('cancelSaleDialog');
 const cancelSaleForm=$('cancelSaleForm');
