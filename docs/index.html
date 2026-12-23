@@ -117,8 +117,16 @@
                     <option>Cash</option>
                     <option>DuitNow QR</option>
                     <option>Bank Transfer</option>
+                </select><select id="historyStatus" aria-label="Filter by transaction status">
+                    <option value="">All statuses</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
                 </select><input id="historySearch" type="search" placeholder="Search transaction / cashier"
                     aria-label="Search history"></div>
+            <div class="filters" role="status">
+                <span id="historyCompletedSummary">Completed total <strong id="historyCompletedTotal">RM0.00</strong></span>
+                <span id="historyCancelledSummary">Cancelled total <strong id="historyCancelledTotal">RM0.00</strong></span>
+            </div>
             <div id="salesRows"></div>
         </section>
         <section id="reports" class="page hidden">
@@ -169,7 +177,7 @@
         </form>
     </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=sales-payment-filter"></script>
+    <script type="module" src="./app.js?v=sales-status-totals"></script>
 </body>
 
 </html>
