@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#182f2c">
     <title>Carnival Shop POS</title>
-    <link rel="stylesheet" href="./style.css?v=action-dialog">
+    <link rel="stylesheet" href="./style.css?v=checkout-receipt">
 </head>
 
 <body>
@@ -72,6 +72,7 @@
                 <button id="checkPending" type="button" class="secondary hidden">Check sales history</button>
                 <button class="primary checkout-button" id="complete">Complete
                     sale</button>
+                <button id="viewReceipt" type="button" class="secondary" hidden>View last receipt</button>
             </aside>
         </section>
         <section id="inventory" class="page hidden">
@@ -176,8 +177,16 @@
             </div>
         </form>
     </dialog>
+    <dialog id="receiptDialog" aria-labelledby="receiptTitle">
+        <h2 id="receiptTitle">Sale receipt</h2>
+        <div id="receiptContent"></div>
+        <form method="dialog" class="actions">
+            <button id="retryReceipt" type="button" class="secondary" hidden>Retry receipt details</button>
+            <button class="primary" id="closeReceipt" autofocus>Done</button>
+        </form>
+    </dialog>
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=sales-status-totals"></script>
+    <script type="module" src="./app.js?v=checkout-receipt"></script>
 </body>
 
 </html>

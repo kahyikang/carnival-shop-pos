@@ -207,12 +207,27 @@ try{
   await snapshot('320-payment-confirmation');
   await closeAction('cancel');
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'10');
+  await evaluate("document.getElementById('received').value='80'");
   await click('#complete');
   await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length"),1);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix_scarf');
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),112);
+  await waitFor("document.getElementById('receiptDialog').open");
+  const receiptAmounts=()=>evaluate("Object.fromEntries([...document.querySelectorAll('.receipt-amounts div')].map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]))");
+  assert.deepEqual(await receiptAmounts(),{
+    Subtotal:'RM88.00',Promotion:'Mix & Match · Scarf bundle',Discount:'RM9.00','Total paid':'RM79.00','Cash received':'RM80.00',Change:'RM1.00',
+  });
+  assert.equal(await evaluate("document.querySelectorAll('.receipt-items li').length"),2);
+  assert.match(await evaluate("document.querySelector('.receipt-meta').textContent"),/CS-01-001.*Cash/);
+  assert.equal(await evaluate("document.getElementById('receiptDialog').scrollWidth<=document.getElementById('receiptDialog').clientWidth"),true);
+  await snapshot('320-checkout-receipt');
+  await click('#closeReceipt');
+  await click('#viewReceipt');
+  await waitFor("document.getElementById('receiptDialog').open");
+  await click('#closeReceipt');
+  checks.push('checkout receipt shows line items, discounts, payment, cash received, change and transaction number at 320px');
   checks.push('repeatable Mix & Match, combined scarf bundle, manual selection, automatic mode, repeated clicks');
 
   for(const width of [1440,768,390,320]){
@@ -271,6 +286,8 @@ try{
     await click('#complete');
     await closeAction('accept');
     await waitFor("JSON.parse(sessionStorage.getItem('demoState')).sales.length==="+(previous+1)+" && document.getElementById('cartCount').textContent==='0'");
+    await waitFor("document.getElementById('receiptDialog').open");
+    await click('#closeReceipt');
   };
   await makeSale({day:2,cashier:'@Counter, "测试"',payment:'Cash',items:[['DEMO-B01',3]],total:'RM17.00'});
   await makeSale({day:3,cashier:'Fictional QR counter',payment:'DuitNow QR',items:[['DEMO-S01',2],['DEMO-F02',1]],total:'RM40.00'});
@@ -422,14 +439,23 @@ try{
   await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
   assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2027-01-15',disabled:true});
+  await evaluate('window.mockSalesOffline=true');
   await click('#complete');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
+  await waitFor("document.getElementById('receiptDialog').open && !document.getElementById('retryReceipt').hidden");
+  assert.equal((await receiptAmounts())['Total paid'],'RM6.00');
+  await evaluate('window.mockSalesOffline=false');
+  await click('#retryReceipt');
+  await waitFor("document.querySelector('.receipt-items img')?.naturalWidth>0");
+  assert.match(await evaluate("document.querySelector('.receipt-meta').textContent"),/2027-01-15/);
+  await click('#closeReceipt');
   assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))"),[id,id]);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).length"),1);
   assert.deepEqual(await evaluate("JSON.parse(sessionStorage.getItem('mockSales')).map(s=>[s.camp_day,s.order_date])"),[[0,'2027-01-15']]);
   assert.equal(await evaluate("document.getElementById('orderDate').value"),'2026-12-24');
   checks.push('order date follows Malaysian midnight, accepts a manual date and retains it for pending sales');
   checks.push('unreadable online response, frozen saved basket, page reload, same-ID recovery');
+  checks.push('a confirmed receipt retains its total while item details are unavailable and reloads the merchandise photo when retried');
   await click('[data-tab="sales"]');
   await waitFor("document.querySelectorAll('.sale-card').length===1");
   await evaluate(`(()=>{

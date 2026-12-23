@@ -12,6 +12,7 @@ const config=forceDemo?{}:window.POS_CONFIG||{}, online=Boolean(config.supabaseU
 $('adminLink').href=online?'./admin.html':'./admin.html?demo=1';
 if(forceDemo)$('gachaLink').href='./gacha.html?demo=1';
 let token=online?sessionStorage.getItem('posToken')||'':'', products=[], sales=[], cart=new Map(), promotionSelection=new PromotionSelection(), busy=false, editProduct=null, checkoutMessage='';
+let lastReceipt=null;
 const demo=[
  {code:'DEMO-B01',name:'Sample badge',category:'Badges',collection:'Demo',price_cents:600,cost_cents:400,stock:120,opening_stock:120},
  {code:'DEMO-W01',name:'Sample wristband',category:'Wristbands',collection:'Demo',price_cents:600,cost_cents:200,stock:80,opening_stock:80},
@@ -49,7 +50,7 @@ function syncOrderDate() {
  if(field.disabled||document.activeElement!==field||!field.value)field.value=date;
  return date;
 }
-function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
+function lock(){sessionStorage.removeItem('posToken');token='';cart.clear();lastReceipt=null;$('viewReceipt').hidden=true;$('receiptDialog').close();$('receiptContent').replaceChildren();$('app').classList.add('hidden');$('gate').classList.remove('hidden');$('logout').classList.add('hidden');}
 function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');$('connection').textContent=online?'Shared database':'DEMO · not live';$('logout').classList.toggle('hidden',!online);}
 async function refreshStock(silent=false){
  const previousProducts=products;
@@ -110,6 +111,7 @@ function drawPromotionBreakdown(quote){
  list.hidden=applied.length===0;
 }
 function drawCart(){const p=pricing(),pending=!!checkoutSession.pending,frozen=busy||pending;$('cartCount').textContent=p.count;
+ $('viewReceipt').disabled=frozen;
  $('cartLines').innerHTML=p.ls.map(l=>'<div class="line"><div class="order-item">'+photoMarkup(l,true)+'<div><b>'+esc(l.code)+'</b>'+(l.price_cents==null?'':'<small>'+money(l.price_cents)+'</small>')+(l.price_cents==null?'':'<small>'+money(l.price_cents*l.qty)+'</small>')+'</div></div><div class="quantity"><button data-action="minus" data-code="'+esc(l.code)+'" '+(frozen?'disabled':'')+'>−</button><b>'+l.qty+'</b><button data-action="plus" data-code="'+esc(l.code)+'" '+(frozen||l.qty>=l.stock?'disabled':'')+'>+</button></div></div>').join('')||'<div class="empty">No items in this order.</div>';
  images.hydrate($('cartLines'));
  const automaticOption=!pending&&!$('gacha').checked;
@@ -189,16 +191,71 @@ async function demoCheckout(data){
  saveDemoState({products:stock,sales:[sale,...existing]});
  return {id:data.p_id,total_cents:data.p_expected_total,status:'completed'};
 }
+function drawReceipt(){
+ const {sale,request,snapshot}=lastReceipt;
+ const lines=sale.lines;
+ const completed=sale.status==='completed';
+ const date=sale.order_date??request.p_order_date??dateForCampDay(sale.camp_day??request.p_day);
+ const tender=snapshot?.cash_received_cents;
+ const payment=sale.payment??request.p_payment;
+ const metadata=[
+  ['Transaction',saleCode(sale)],['Status',completed?'Completed':'Cancelled'],
+  ['Order date',date],['Recorded (Malaysia)',sale.created_at?saleDate(sale.created_at):null],
+  ['Cashier / counter',sale.cashier??request.p_cashier],['Payment method',payment],
+ ];
+ const row=(label,value,total=false)=>'<div'+(total?' class="receipt-total"':'')+'><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
+ const items=lines?'<ul class="receipt-items" aria-label="Merchandise">'+lines.map(line=>{
+  const photo=snapshot?.ls?.find(p=>p.code===line.code)??products.find(p=>p.code===line.code)??line;
+  return '<li><div class="order-item">'+photoMarkup(photo,true)+'<div><strong>'+esc(line.code)+'</strong><small>'+
+   esc(line.name)+'</small><small>'+line.quantity+' × '+money(line.price_cents)+'</small></div></div>'+
+   '<strong>'+money(line.quantity*line.price_cents)+'</strong></li>';
+ }).join('')+'</ul>':'<p class="muted">Item details are temporarily unavailable.</p>';
+ const promotion=sale.promotion??request.p_promotion;
+ const amounts=[
+  ['Subtotal',sale.subtotal_cents==null?null:money(sale.subtotal_cents)],
+  ['Promotion',promotion&&promotion!=='none'?appliedPromotions(promotion,sale).join(' · '):null],
+  [sale.discount_cents<0?'Adjustment':'Discount',sale.discount_cents==null?null:money(Math.abs(sale.discount_cents))],
+  [completed?'Total paid':'Original total',money(sale.total_cents),true],
+ ];
+ if(completed&&payment==='Cash'&&Number.isSafeInteger(tender)&&tender>=sale.total_cents){
+  amounts.push(['Cash received',money(tender)],['Change',money(tender-sale.total_cents)]);
+ }
+ $('receiptContent').innerHTML='<dl class="receipt-meta">'+metadata.filter(([,value])=>value!=null).map(([label,value])=>row(label,value)).join('')+
+  '</dl>'+items+'<dl class="receipt-amounts">'+amounts.filter(([,value])=>value!=null).map(([label,value,total])=>row(label,value,total)).join('')+'</dl>';
+ images.hydrate($('receiptContent'));
+ $('retryReceipt').hidden=Array.isArray(lines);
+}
+async function refreshReceipt(){
+ const receipt=lastReceipt;
+ const records=await loadSales();
+ if(lastReceipt!==receipt)return;
+ const record=records?.find(sale=>sale.id===receipt.sale.id);
+ if(record){receipt.sale=record;drawReceipt();}
+}
+$('viewReceipt').onclick=()=>{
+ if(!lastReceipt)return;
+ drawReceipt();$('receiptDialog').showModal();refreshReceipt();
+};
+$('retryReceipt').onclick=async()=>{
+ $('retryReceipt').disabled=true;
+ try{if(lastReceipt)await refreshReceipt();}
+ finally{$('retryReceipt').disabled=false;}
+};
 async function handleCheckoutResult(result){
  if(result.kind==='confirmed'){
   checkoutMessage=(result.sale.status==='cancelled'?'Transaction confirmed cancelled. Stock restoration is recorded; handle any refund separately.':'Sale confirmed · '+result.sale.id.slice(0,8)+' · '+money(result.sale.total_cents))+(!result.cleared?' Saved recovery information still needs clearing.':'');
   if(result.cleared){cart.clear();promotionSelection=new PromotionSelection();$('received').value='';}
  }else if(result.kind==='rejected'){checkoutMessage='Sale not recorded: '+result.message;}
  else if(result.kind!=='busy'){checkoutMessage=(result.message||'Outcome not yet confirmed.')+' Do not take payment again. Retry or check this same transaction.';restorePending();}
- await refreshStock(true);await loadSales();
- if(result.kind==='confirmed'&&result.sale.status==='completed'){
-  const record=sales.find(sale=>sale.id===result.sale.id);
-  if(record?.sale_number)checkoutMessage=checkoutMessage.replace(result.sale.id.slice(0,8),saleCode(record));
+ const session=token;
+ await refreshStock(true);
+ const records=await loadSales();
+ if(result.kind==='confirmed'&&session===token){
+  const record=records?.find(sale=>sale.id===result.sale.id)??result.sale;
+  if(record.sale_number)checkoutMessage=checkoutMessage.replace(result.sale.id.slice(0,8),saleCode(record));
+  lastReceipt={sale:record,request:result.pending.request,snapshot:result.pending.snapshot};
+  $('viewReceipt').hidden=false;
+  drawReceipt();$('receiptDialog').showModal();
  }
 }
 async function withCheckoutLock(action){
@@ -226,7 +283,8 @@ $('complete').onclick=async()=>{
    return;
   }
  }
- const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:campDayFromDate(date)??0,p_order_date:date,p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty,...(l.product_id?{product_id:l.product_id}:{})})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:p};
+ const cashReceived=payment==='Cash'&&$('received').value!==''?Math.round(Number($('received').value)*100):null;
+ const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:campDayFromDate(date)??0,p_order_date:date,p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty,...(l.product_id?{product_id:l.product_id}:{})})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:{...p,cash_received_cents:cashReceived}};
  busy=true;drawCart();
  try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.submit(input)));}
  catch(error){checkoutMessage=error.message+' Keep the pending order and retry the same transaction.';}

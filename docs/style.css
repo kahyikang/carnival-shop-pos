@@ -32,3 +32,19 @@ dialog::backdrop{background:#102c24a6}
 .action-dialog .actions{margin-top:18px;flex-wrap:wrap}
 .danger{background:#a52e36;color:white}
 .danger:hover:not(:disabled){background:#84232b}
+#receiptDialog{max-width:min(540px,calc(100vw - 24px));padding:clamp(14px,4vw,22px)}
+#receiptTitle{margin:0 0 14px}
+#receiptDialog .actions{flex-wrap:wrap}
+.receipt-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.receipt-meta,.receipt-amounts{overflow-wrap:anywhere;margin:0 0 16px}
+.receipt-meta dt{color:var(--muted);font-size:13px}
+.receipt-meta dd,.receipt-amounts dd{margin:2px 0 0;font-weight:650}
+.receipt-items{list-style:none;margin:0 0 12px;padding:0;border-block:1px solid var(--line)}
+.receipt-items li,.receipt-amounts div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:8px 0}
+.receipt-items li+li{border-top:1px solid var(--line)}
+.receipt-items .order-item{min-width:0;overflow-wrap:anywhere}
+.receipt-items small{display:block;margin-top:2px}
+.receipt-amounts div{grid-template-columns:minmax(5.5rem,1fr) minmax(0,1.65fr);align-items:baseline;padding:5px 0}
+.receipt-amounts dd{text-align:right}
+.receipt-amounts .receipt-total{margin:5px 0;padding:9px;border-radius:8px;background:var(--accent);color:var(--green);font-weight:750}
+#viewReceipt{width:100%}
