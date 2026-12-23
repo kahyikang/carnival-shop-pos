@@ -203,7 +203,10 @@ try{
   ]);
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
-  assert.equal(await evaluate("document.querySelector('#actionDialog .dialog-amount').textContent"),'RM79.00');
+  assert.equal(await evaluate("document.querySelector('#actionDialog .receipt-total').textContent"),'Total payableRM79.00');
+  assert.equal(await evaluate("document.querySelectorAll('#actionDialog .receipt-items li').length"),2);
+  assert.match(await evaluate("document.querySelector('#actionDialog .receipt-amounts').textContent"),/DiscountRM9\.00/);
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')||'{}').sales?.length??0"),0);
   assert.equal(await evaluate("document.getElementById('receiptDialog').open"),false);
   await snapshot('320-payment-confirmation');
   await closeAction('cancel');
@@ -216,7 +219,7 @@ try{
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix_scarf');
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),112);
   await waitFor("document.getElementById('receiptDialog').open && document.querySelector('.receipt-items')");
-  const receiptAmounts=()=>evaluate("Object.fromEntries([...document.querySelectorAll('.receipt-amounts div')].map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]))");
+  const receiptAmounts=()=>evaluate("Object.fromEntries([...document.querySelectorAll('#receiptDialog .receipt-amounts div')].map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]))");
   assert.deepEqual(await receiptAmounts(),{
     Subtotal:'RM88.00',Promotion:'Mix & Match · Scarf bundle',Discount:'RM9.00','Total paid':'RM79.00','Cash received':'RM80.00',Change:'RM1.00',
   });
@@ -229,6 +232,7 @@ try{
   await waitFor("document.getElementById('receiptDialog').open");
   await click('#closeReceipt');
   checks.push('checkout receipt shows line items, discounts, payment, cash received, change and transaction number at 320px');
+  checks.push('Confirm payment shows merchandise and the payable total before the sale is submitted');
   checks.push('repeatable Mix & Match, combined scarf bundle, manual selection, automatic mode, repeated clicks');
 
   for(const width of [1440,768,390,320]){
@@ -428,6 +432,8 @@ try{
   assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2026-12-23',disabled:false});
   await evaluate("document.getElementById('orderDate').value='2027-01-15';document.getElementById('orderDate').dispatchEvent(new Event('change'))");
   await evaluate("document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
+  await waitFor("document.querySelector('#actionDialog .receipt-items img')?.naturalWidth>0");
+  assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('mockRequests')||'[]').length"),0);
   await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
   assert.equal(await evaluate("document.getElementById('receiptDialog').open"),false);

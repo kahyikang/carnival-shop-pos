@@ -30,6 +30,8 @@ dialog::backdrop{background:#102c24a6}
 .dialog-error{margin:10px 0;color:#872a20;overflow-wrap:anywhere}
 .dialog-error:empty{display:none}
 .action-dialog .actions{margin-top:18px;flex-wrap:wrap}
+.action-dialog:has(.dialog-details:not([hidden])){width:min(540px,calc(100% - 24px));max-width:none}
+.dialog-details{margin-top:14px;max-height:min(58dvh,520px);overflow:auto}
 .danger{background:#a52e36;color:white}
 .danger:hover:not(:disabled){background:#84232b}
 #receiptDialog{max-width:min(540px,calc(100vw - 24px));padding:clamp(14px,4vw,22px)}

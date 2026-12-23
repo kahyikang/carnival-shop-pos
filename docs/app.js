@@ -5,7 +5,7 @@ import {createProductImages} from './product-images.js?v=reuse-item-codes';
 import {PromotionSelection} from './promotions.js?v=scarf-48';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js?v=reuse-item-codes';
 import {campDayFromDate,dateForCampDay,malaysiaDateValue} from './camp-day.js?v=order-date';
-import {confirmAction} from './confirm-dialog.js?v=1';
+import {confirmAction} from './confirm-dialog.js?v=receipt-preview';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
 const config=forceDemo?{}:window.POS_CONFIG||{}, online=Boolean(config.supabaseUrl&&config.publishableKey);
@@ -191,15 +191,14 @@ async function demoCheckout(data){
  saveDemoState({products:stock,sales:[sale,...existing]});
  return {id:data.p_id,total_cents:data.p_expected_total,status:'completed'};
 }
-function drawReceipt(){
- const {sale,request,snapshot,loading}=lastReceipt;
+function receiptMarkup({sale,request,snapshot,loading,preview=false}){
  const lines=sale.lines;
  const completed=sale.status==='completed';
  const date=sale.order_date??request.p_order_date??dateForCampDay(sale.camp_day??request.p_day);
  const tender=snapshot?.cash_received_cents;
  const payment=sale.payment??request.p_payment;
  const metadata=[
-  ['Transaction',saleCode(sale)],['Status',completed?'Completed':'Cancelled'],
+  ['Transaction',preview?null:saleCode(sale)],['Status',preview?null:completed?'Completed':'Cancelled'],
   ['Order date',date],['Recorded (Malaysia)',sale.created_at?saleDate(sale.created_at):null],
   ['Cashier / counter',sale.cashier??request.p_cashier],['Payment method',payment],
  ];
@@ -213,17 +212,20 @@ function drawReceipt(){
  const promotion=sale.promotion??request.p_promotion;
  const amounts=[
   ['Subtotal',sale.subtotal_cents==null?null:money(sale.subtotal_cents)],
-  ['Promotion',promotion&&promotion!=='none'?appliedPromotions(promotion,sale).join(' · '):null],
+  ['Promotion',promotion&&promotion!=='none'?(preview?snapshot.opts.find(option=>option.id===promotion)?.label:appliedPromotions(promotion,sale).join(' · ')):null],
   [sale.discount_cents<0?'Adjustment':'Discount',sale.discount_cents==null?null:money(Math.abs(sale.discount_cents))],
-  [completed?'Total paid':'Original total',money(sale.total_cents),true],
+  [preview?'Total payable':completed?'Total paid':'Original total',money(sale.total_cents),true],
  ];
- if(completed&&payment==='Cash'&&Number.isSafeInteger(tender)&&tender>=sale.total_cents){
+ if((preview||completed)&&payment==='Cash'&&Number.isSafeInteger(tender)&&tender>=sale.total_cents){
   amounts.push(['Cash received',money(tender)],['Change',money(tender-sale.total_cents)]);
  }
- $('receiptContent').innerHTML='<dl class="receipt-meta">'+metadata.filter(([,value])=>value!=null).map(([label,value])=>row(label,value)).join('')+
+ return '<dl class="receipt-meta">'+metadata.filter(([,value])=>value!=null).map(([label,value])=>row(label,value)).join('')+
   '</dl>'+items+'<dl class="receipt-amounts">'+amounts.filter(([,value])=>value!=null).map(([label,value,total])=>row(label,value,total)).join('')+'</dl>';
+}
+function drawReceipt(){
+ $('receiptContent').innerHTML=receiptMarkup(lastReceipt);
  images.hydrate($('receiptContent'));
- $('retryReceipt').hidden=loading||Array.isArray(lines);
+ $('retryReceipt').hidden=lastReceipt.loading||Array.isArray(lastReceipt.sale.lines);
 }
 async function refreshReceipt(){
  const receipt=lastReceipt;
@@ -270,6 +272,7 @@ $('complete').onclick=async()=>{
  if(busy||checkoutSession.storageError)return;
  const pending=checkoutSession.pending,p=pricing(),cashier=$('cashier').value.trim(),payment=$('payment').value;
  const date=syncOrderDate();
+ const cashReceived=payment==='Cash'&&$('received').value!==''?Math.round(Number($('received').value)*100):null;
  if(!pending&&(!p.count||!cashier)){notice('Enter a cashier/counter name and add merchandise.',true);return;}
  if(!pending&&p.ls.some(l=>l.active===false||l.pending||l.stock<l.qty||l.price_cents==null)){notice('Stock changed. Review the basket.',true);return;}
  if(!pending&&payment==='Cash'&&$('received').value&&Math.round(Number($('received').value)*100)<p.total){notice('Cash received is insufficient.',true);return;}
@@ -277,17 +280,31 @@ $('complete').onclick=async()=>{
   notice('Choose a valid order date.',true);$('orderDate').focus();return;
  }
  if(!pending){
+  const details=document.createElement('div');
+  details.setAttribute('role','region');
+  details.setAttribute('aria-label','Receipt preview');
+  details.innerHTML=receiptMarkup({
+   preview:true,
+   sale:{lines:p.ls.map(line=>({...line,quantity:line.qty})),promotion:p.selected,
+    subtotal_cents:p.sub,discount_cents:p.disc,total_cents:p.total},
+   request:{p_order_date:date,p_cashier:cashier,p_payment:payment},
+   snapshot:{...p,cash_received_cents:cashReceived},
+  });
+  images.hydrate(details);
   if(!await confirmAction({
-   title:'Confirm payment',message:payment,amount:money(p.total),confirmLabel:'Complete sale',
+   title:'Confirm payment',details,confirmLabel:'Complete sale',
   }))return;
   if(busy||checkoutSession.pending||checkoutSession.storageError)return;
   const current=pricing();
-  if(current.total!==p.total||current.selected!==p.selected||$('complete').disabled||syncOrderDate()!==date){
+  const basketChanged=current.ls.length!==p.ls.length||current.ls.some((line,index)=>{
+   const reviewed=p.ls[index];
+   return line.code!==reviewed.code||line.product_id!==reviewed.product_id||line.qty!==reviewed.qty||line.price_cents!==reviewed.price_cents;
+  });
+  if(basketChanged||current.total!==p.total||current.selected!==p.selected||$('complete').disabled||syncOrderDate()!==date){
    notice('The order changed. Review the basket before completing the sale.',true);
    return;
   }
  }
- const cashReceived=payment==='Cash'&&$('received').value!==''?Math.round(Number($('received').value)*100):null;
  const input=pending?undefined:{request:{p_id:crypto.randomUUID(),p_day:campDayFromDate(date)??0,p_order_date:date,p_cashier:cashier,p_payment:payment,p_promotion:p.selected,p_items:p.ls.map(l=>({code:l.code,qty:l.qty,...(l.product_id?{product_id:l.product_id}:{})})).sort((a,b)=>a.code.localeCompare(b.code)),p_expected_total:p.total},snapshot:{...p,cash_received_cents:cashReceived}};
  busy=true;drawCart();
  try{await handleCheckoutResult(await withCheckoutLock(()=>checkoutSession.submit(input)));}
