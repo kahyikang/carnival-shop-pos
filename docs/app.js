@@ -1,8 +1,8 @@
-import {money,promotionLabel} from './pricing.js?v=item-buy-free';
+import {money,promotionLabel} from './pricing.js?v=scarf-48';
 import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate} from './sale-records.js?v=item-buy-free';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {PromotionSelection} from './promotions.js?v=item-buy-free';
+import {PromotionSelection} from './promotions.js?v=scarf-48';
 import {CheckoutSession,createRpc,RpcError} from './checkout.js?v=reuse-item-codes';
 import {campDayFromDate,dateForCampDay,malaysiaDateValue} from './camp-day.js?v=order-date';
 import {confirmAction} from './confirm-dialog.js?v=1';
@@ -26,8 +26,11 @@ function saveDemoState(state){sessionStorage.setItem('demoState',JSON.stringify(
 const rpc=createRpc(config);
 const images=createProductImages(rpc,()=>token);
 let flashCampaign=null;
-const currentCampaign=()=>flashCampaign??{
+const currentCampaign=()=>online?{
+ mode:'off',...flashCampaign,
+}:{
  mode:products.some(p=>p.active!==false&&!p.pending&&p.flash_price_cents>0&&p.flash_price_cents<p.price_cents)?'flash':'off',
+ scarf_three_price_cents:4800,
 };
 let durableStorage;
 try{durableStorage=localStorage}catch{durableStorage={getItem(){throw Error('Storage unavailable')},setItem(){throw Error('Storage unavailable')}}}

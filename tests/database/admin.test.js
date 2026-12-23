@@ -522,5 +522,23 @@ test('Admin migration and server-validated merchandise operations', {timeout:600
     await owner.query("update pos_private.products set price_cents=7000 where code='10-F01'");
     await assert.rejects(db.rpc('pos_checkout_dated',{...datedAward,p_id:crypto.randomUUID()}),/Not an eligible gacha prize/);
     assert.deepEqual(await db.rpc('pos_checkout',grandPrize),legacyAward);
+
+    await owner.query(`insert into pos_private.products(code,name,category,collection,opening_stock,stock,price_cents)
+      values ('SCARF-019','Fictional scarf','Scarves','Test',20,20,2000),
+             ('BADGE-019','Fictional badge','Badges','Test',20,20,600)`);
+    const oldScarf=request({p_token:shopToken,p_items:[{code:'SCARF-019',qty:3}],p_promotion:'scarf',p_expected_total:5000});
+    const beforePriceChange=await db.rpc('pos_checkout',oldScarf);
+    const scarfMigration=await readFile(new URL('../../db/migrations/019_scarf_three_for_48.sql',import.meta.url),'utf8');
+    await owner.query(scarfMigration);await owner.query(scarfMigration);
+    assert.equal((await db.rpc('pos_flash_campaign',{p_token:shopToken})).scarf_three_price_cents,4800);
+    assert.deepEqual(await db.rpc('pos_checkout',oldScarf),beforePriceChange);
+    await assert.rejects(db.rpc('pos_checkout',{...oldScarf,p_id:crypto.randomUUID()}),/Price or promotion changed/);
+    for(const [qty,total] of [[2,3500],[3,4800],[6,9600]]){
+      const updated={...oldScarf,p_id:crypto.randomUUID(),p_items:[{code:'SCARF-019',qty}],p_expected_total:total};
+      assert.equal((await db.rpc('pos_checkout',updated)).total_cents,total);
+    }
+    const combined={...oldScarf,p_id:crypto.randomUUID(),p_day:0,p_order_date:'2027-01-15',
+      p_items:[{code:'SCARF-019',qty:3},{code:'BADGE-019',qty:3}],p_promotion:'mix_scarf',p_expected_total:6500};
+    assert.equal((await db.rpc('pos_checkout_dated',combined)).total_cents,6500);
   });
 });

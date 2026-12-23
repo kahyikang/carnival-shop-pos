@@ -48,7 +48,8 @@ export function options(lines, campaign = false) {
   const mix=bundleLines.filter(l=>l.price_cents===600).reduce((s,l)=>s+l.qty,0);
   const mixOffer=bundleOffer('mix',mix,600,[[10,1000],[5,300],[3,100]]);
   const scarf=bundleLines.filter(l=>l.category==='Scarves'&&l.price_cents===2000).reduce((s,l)=>s+l.qty,0);
-  const scarfOffer=bundleOffer('scarf',scarf,2000,[[3,1000],[2,500]]);
+  const scarfThreePrice=campaign?.scarf_three_price_cents??5000;
+  const scarfOffer=bundleOffer('scarf',scarf,2000,[[3,6000-scarfThreePrice],[2,500]]);
   const flashLines=lines.filter(flashPrice).map(line=>({
     label:'Flash sale · '+line.code,discount:(line.price_cents-line.flash_price_cents)*line.qty,
   }));

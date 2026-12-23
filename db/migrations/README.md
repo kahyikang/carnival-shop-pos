@@ -281,3 +281,7 @@ Expect both values to be true. A migration error rolls back the transaction. If 
 [Migration 018](018_gacha_grand_prize.sql) follows migration 017. It lets both checkout endpoints record `10-F01` as an awarded prize when its selling price is RM80, even if it is categorized outside Sets. Stock, prices, and existing sale records require no data updates from this script. The new frontend uses the existing odds until Supabase reports support for the new tiers.
 
 After approval, verify `10-F01` is the intended set, has a selling price of RM80 and is active, in stock and cleared for sale. Apply the full script in Supabase SQL Editor, then refresh open Gacha and POS tabs. If the item or any other required tier is unavailable, draws pause rather than redistributing its odds. Previously awarded prizes can still be recorded through the existing workflow.
+
+## Three scarves for RM48
+
+[Migration 019](019_scarf_three_for_48.sql) updates the three-scarf bundle for eligible RM20 scarves. The two-scarf bundle remains RM35. The checkout reads the current three-scarf price from Supabase, and existing completed sales retain their totals. Apply the full script in Supabase SQL Editor after approval, then refresh the cashier tabs.

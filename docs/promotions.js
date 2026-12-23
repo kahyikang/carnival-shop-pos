@@ -1,4 +1,4 @@
-import {options} from './pricing.js?v=item-buy-free';
+import {options} from './pricing.js?v=scarf-48';
 
 // Selection changes the cashier workflow only. All discounts come from pricing.js.
 export class PromotionSelection {
