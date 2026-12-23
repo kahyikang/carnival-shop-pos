@@ -192,7 +192,7 @@ async function demoCheckout(data){
  return {id:data.p_id,total_cents:data.p_expected_total,status:'completed'};
 }
 function drawReceipt(){
- const {sale,request,snapshot}=lastReceipt;
+ const {sale,request,snapshot,loading}=lastReceipt;
  const lines=sale.lines;
  const completed=sale.status==='completed';
  const date=sale.order_date??request.p_order_date??dateForCampDay(sale.camp_day??request.p_day);
@@ -209,7 +209,7 @@ function drawReceipt(){
   return '<li><div class="order-item">'+photoMarkup(photo,true)+'<div><strong>'+esc(line.code)+'</strong><small>'+
    esc(line.name)+'</small><small>'+line.quantity+' × '+money(line.price_cents)+'</small></div></div>'+
    '<strong>'+money(line.quantity*line.price_cents)+'</strong></li>';
- }).join('')+'</ul>':'<p class="muted">Item details are temporarily unavailable.</p>';
+ }).join('')+'</ul>':'<p class="muted" role="status">'+(loading?'Loading receipt details…':'Item details are temporarily unavailable.')+'</p>';
  const promotion=sale.promotion??request.p_promotion;
  const amounts=[
   ['Subtotal',sale.subtotal_cents==null?null:money(sale.subtotal_cents)],
@@ -223,40 +223,44 @@ function drawReceipt(){
  $('receiptContent').innerHTML='<dl class="receipt-meta">'+metadata.filter(([,value])=>value!=null).map(([label,value])=>row(label,value)).join('')+
   '</dl>'+items+'<dl class="receipt-amounts">'+amounts.filter(([,value])=>value!=null).map(([label,value,total])=>row(label,value,total)).join('')+'</dl>';
  images.hydrate($('receiptContent'));
- $('retryReceipt').hidden=Array.isArray(lines);
+ $('retryReceipt').hidden=loading||Array.isArray(lines);
 }
 async function refreshReceipt(){
  const receipt=lastReceipt;
- const records=await loadSales();
- if(lastReceipt!==receipt)return;
- const record=records?.find(sale=>sale.id===receipt.sale.id);
- if(record){receipt.sale=record;drawReceipt();}
+ if(!receipt||receipt.loading)return;
+ receipt.loading=true;
+ drawReceipt();
+ try{
+  const records=await loadSales();
+  const record=records?.find(sale=>sale.id===receipt.sale.id);
+  if(record)receipt.sale=record;
+ }finally{
+  receipt.loading=false;
+  if(lastReceipt===receipt)drawReceipt();
+ }
 }
 $('viewReceipt').onclick=()=>{
  if(!lastReceipt)return;
  drawReceipt();$('receiptDialog').showModal();refreshReceipt();
 };
-$('retryReceipt').onclick=async()=>{
- $('retryReceipt').disabled=true;
- try{if(lastReceipt)await refreshReceipt();}
- finally{$('retryReceipt').disabled=false;}
-};
+$('retryReceipt').onclick=refreshReceipt;
 async function handleCheckoutResult(result){
  if(result.kind==='confirmed'){
   checkoutMessage=(result.sale.status==='cancelled'?'Transaction confirmed cancelled. Stock restoration is recorded; handle any refund separately.':'Sale confirmed · '+result.sale.id.slice(0,8)+' · '+money(result.sale.total_cents))+(!result.cleared?' Saved recovery information still needs clearing.':'');
   if(result.cleared){cart.clear();promotionSelection=new PromotionSelection();$('received').value='';}
+  const receipt={sale:result.sale,request:result.pending.request,snapshot:result.pending.snapshot};
+  lastReceipt=receipt;
+  $('viewReceipt').hidden=false;
+  drawCart();
+  const details=refreshReceipt();
+  $('receiptDialog').showModal();
+  await Promise.all([details,refreshStock(true)]);
+  if(lastReceipt===receipt&&receipt.sale.sale_number)checkoutMessage=checkoutMessage.replace(result.sale.id.slice(0,8),saleCode(receipt.sale));
+  return;
  }else if(result.kind==='rejected'){checkoutMessage='Sale not recorded: '+result.message;}
  else if(result.kind!=='busy'){checkoutMessage=(result.message||'Outcome not yet confirmed.')+' Do not take payment again. Retry or check this same transaction.';restorePending();}
- const session=token;
  await refreshStock(true);
- const records=await loadSales();
- if(result.kind==='confirmed'&&session===token){
-  const record=records?.find(sale=>sale.id===result.sale.id)??result.sale;
-  if(record.sale_number)checkoutMessage=checkoutMessage.replace(result.sale.id.slice(0,8),saleCode(record));
-  lastReceipt={sale:record,request:result.pending.request,snapshot:result.pending.snapshot};
-  $('viewReceipt').hidden=false;
-  drawReceipt();$('receiptDialog').showModal();
- }
+ await loadSales();
 }
 async function withCheckoutLock(action){
  if(navigator.locks)return navigator.locks.request('carnival-checkout:'+(online?config.supabaseUrl:'demo'),action);

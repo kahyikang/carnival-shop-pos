@@ -204,6 +204,7 @@ try{
   assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
   await evaluate("document.getElementById('complete').click();document.getElementById('complete').click()");
   assert.equal(await evaluate("document.querySelector('#actionDialog .dialog-amount').textContent"),'RM79.00');
+  assert.equal(await evaluate("document.getElementById('receiptDialog').open"),false);
   await snapshot('320-payment-confirmation');
   await closeAction('cancel');
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'10');
@@ -214,7 +215,7 @@ try{
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales.length"),1);
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).sales[0].promotion"),'mix_scarf');
   assert.equal(await evaluate("JSON.parse(sessionStorage.getItem('demoState')).products.find(p=>p.code==='DEMO-B01').stock"),112);
-  await waitFor("document.getElementById('receiptDialog').open");
+  await waitFor("document.getElementById('receiptDialog').open && document.querySelector('.receipt-items')");
   const receiptAmounts=()=>evaluate("Object.fromEntries([...document.querySelectorAll('.receipt-amounts div')].map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]))");
   assert.deepEqual(await receiptAmounts(),{
     Subtotal:'RM88.00',Promotion:'Mix & Match · Scarf bundle',Discount:'RM9.00','Total paid':'RM79.00','Cash received':'RM80.00',Change:'RM1.00',
@@ -403,6 +404,7 @@ try{
         if(name==='pos_stock')return Response.json(products);
         if(name==='pos_flash_campaign')return Response.json({mode:'off',buy_quantity:5,free_quantity:1,version:1});
         if(name==='pos_sales'){
+          if(window.mockHoldSales)await new Promise(resolve=>{window.releaseMockSales=resolve;});
           if(window.mockSalesOffline)return Response.json({message:'Fictional sales connection failed'},{status:503});
           return Response.json(JSON.parse(sessionStorage.getItem('mockSales')||'[]'));
         }
@@ -428,6 +430,7 @@ try{
   await evaluate("document.getElementById('cashier').value='Fictional recovery counter';document.querySelector('.product').click();document.getElementById('complete').click()");
   await closeAction('accept');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Do not take payment again')");
+  assert.equal(await evaluate("document.getElementById('receiptDialog').open"),false);
   const id=await evaluate("JSON.parse(sessionStorage.getItem('mockRequests'))[0]");
   assert.equal(await evaluate("document.getElementById('clear').disabled"),true);
   assert.ok((await evaluate("document.getElementById('checkoutStatus').textContent")).includes(id));
@@ -439,9 +442,12 @@ try{
   await waitFor("document.getElementById('complete').textContent==='Retry same transaction'");
   assert.equal(await evaluate("document.getElementById('cartCount').textContent"),'1');
   assert.deepEqual(await evaluate("({date:document.getElementById('orderDate').value,disabled:document.getElementById('orderDate').disabled})"),{date:'2027-01-15',disabled:true});
-  await evaluate('window.mockSalesOffline=true');
+  await evaluate('window.mockHoldSales=true');
   await click('#complete');
   await waitFor("document.getElementById('checkoutStatus').textContent.includes('Sale confirmed')");
+  await waitFor("document.getElementById('receiptDialog').open && document.getElementById('receiptContent').textContent.includes('Loading receipt details') && typeof window.releaseMockSales==='function'");
+  assert.equal((await receiptAmounts())['Total paid'],'RM6.00');
+  await evaluate("window.mockHoldSales=false;window.mockSalesOffline=true;window.releaseMockSales()");
   await waitFor("document.getElementById('receiptDialog').open && !document.getElementById('retryReceipt').hidden");
   assert.equal((await receiptAmounts())['Total paid'],'RM6.00');
   await evaluate('window.mockSalesOffline=false');
