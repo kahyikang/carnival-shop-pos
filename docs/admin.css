@@ -12,6 +12,12 @@
 #gachaPoolItems{max-height:38vh;overflow:auto;margin:12px 0}
 .gacha-pool-item{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(80px,110px);align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 2px;overflow-wrap:anywhere}
 .gacha-pool-item[hidden]{display:none}
+.gacha-pool-item:has([data-daily-limit]){grid-template-columns:40px minmax(0,1fr) minmax(70px,100px) minmax(76px,110px)}
+@media(max-width:460px){
+  .gacha-pool-item:has([data-daily-limit]){grid-template-columns:40px repeat(2,minmax(0,1fr))}
+  .gacha-pool-item:has([data-daily-limit]) span:not(.admin-photo){grid-column:2/-1}
+  .gacha-pool-item:has([data-daily-limit]) label:first-of-type{grid-column:2}
+}
 .gacha-pool-item .admin-photo{width:40px;height:40px}
 .gacha-pool-item small{display:block}
 .gacha-pool-item input{width:100%;margin:0}

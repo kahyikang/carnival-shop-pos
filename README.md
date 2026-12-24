@@ -48,6 +48,8 @@ After [migration 020](db/migrations/020_configurable_gacha_pool.sql), open **Adm
 
 After activation, Supabase deducts one pool unit when either game awards a prize. The same draw ID recovers an interrupted result without using another unit. Within each tier, items with more available pool units are more likely to be drawn. Both games pause when any tier with positive odds runs out. The pool allocates draw opportunities. Physical stock is deducted when the cashier records the RM5 sale, so record each award promptly and keep the prize stock available for fulfilment. A sale cancellation restores inventory through the existing cashier flow. To add an awarded unit back to the pool, adjust its remaining quantity in Admin.
 
+After [migration 021](db/migrations/021_gacha_daily_limits.sql), optionally set a **Daily limit** for any included prize code. For example, a pool quantity of 4 and a daily limit of 1 allows one award of that item per Malaysian calendar day until the four pool units are used. Both games share the cap. Admin shows awards already used today. If a tier has reached a daily cap and has no available prizes, its odds are distributed proportionally among the other tiers for the rest of the day. If every enabled tier is capped, both games wait for the next Malaysian day. A prize still requires remaining pool units and physical stock when its next daily window opens.
+
 Local browser checks cover both games, the shared Admin settings, stock failures, interrupted award recovery, depletion, fullscreen and responsive layouts.
 
 For a database-backed Admin and cashier preview with fictional inventory:

@@ -50,12 +50,12 @@ export function missingPrizes(pool) {
 }
 
 export function buildConfiguredPool(settings) {
-  const enabled=prizes.filter(({id})=>settings.odds[id]>0);
+  const enabled=prizes.filter(({id})=>(settings.play_odds??settings.odds)[id]>0);
   const pool=new Map(enabled.map(({id})=>[id,[]]));
   for(const item of settings.items) {
     if(item.available>0&&pool.has(item.category)) pool.get(item.category).push(item);
   }
-  return {pool,missing:enabled.filter(({id})=>!pool.get(id).length).map(({label})=>label)};
+  return {pool,missing:enabled.filter(({id})=>!pool.get(id).length).map(({label})=>label),dailyLimitReached:enabled.length===0};
 }
 
 export function prizeForTicket(ticket, odds = prizes) {

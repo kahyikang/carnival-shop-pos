@@ -35,6 +35,7 @@ export function bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError})
 
   async function load(message='') {
     settings=undefined;
+    $('gachaDailyGuide').hidden=true;
     items.replaceChildren();
     setBusy(true);
     status.textContent='Loading prize pool…';
@@ -43,6 +44,7 @@ export function bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError})
       if(!access.valid())return;
       if(!Number.isSafeInteger(result?.version)||!Array.isArray(result.items))throw Error('Prize pool response was unreadable.');
       settings=result;
+      $('gachaDailyGuide').hidden=result.daily_limits!==true;
       for(const input of odds.querySelectorAll('input')){
         input.value=(result.odds?.[input.dataset.tier]??prizes.find(prize=>prize.id===input.dataset.tier).weight)/100;
       }
@@ -50,10 +52,13 @@ export function bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError})
         const quantity=result.odds?item.remaining:Math.min(item.stock,1000000);
         const max=item.assignable?Math.min(item.stock,1000000):0;
         const caption=item.assignable?'Stock '+item.stock:'Unavailable · set quantity to 0';
+        const limit=result.daily_limits?'<label>Daily limit<input type="number" data-daily-limit min="1" max="1000000" step="1"'+
+          ' aria-label="Daily limit for '+esc(item.code)+'" placeholder="No cap" value="'+(item.daily_limit??'')+'">'+
+          '<small>Awarded today: '+item.awarded_today+'</small></label>':'';
         return '<div class="gacha-pool-item" data-search="'+esc((item.code+' '+item.name).toLowerCase())+
           '" data-tier="'+esc(item.category)+'">'+productPhoto(item)+'<span><strong>'+esc(item.code)+'</strong><small>'+
           esc(caption)+'</small></span><label>Pool quantity<input type="number" data-prize="'+esc(item.product_id)+
-          '" aria-label="Pool quantity for '+esc(item.code)+'" min="0" max="'+max+'" step="1" required value="'+quantity+'"></label></div>';
+          '" aria-label="Pool quantity for '+esc(item.code)+'" min="0" max="'+max+'" step="1" required value="'+quantity+'"></label>'+limit+'</div>';
       }).join('');
       images.hydrate(items);
       filterItems();
@@ -90,8 +95,12 @@ export function bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError})
       status.textContent='Prize probabilities must total 100%.';
       return;
     }
-    const p_items=[...items.querySelectorAll('input')].filter(input=>input.valueAsNumber>0)
-      .map(input=>({product_id:input.dataset.prize,remaining:input.valueAsNumber}));
+    const p_items=[...items.querySelectorAll('[data-prize]')].filter(input=>input.valueAsNumber>0).map(input=>{
+      const item={product_id:input.dataset.prize,remaining:input.valueAsNumber};
+      const limit=input.closest('.gacha-pool-item').querySelector('[data-daily-limit]');
+      if(limit)item.daily_limit=limit.value===''?null:limit.valueAsNumber;
+      return item;
+    });
     const request={p_version:settings.version,p_odds,p_items,p_reason:$('gachaPoolReason').value.trim()||'Gacha prize pool updated'};
     const signature=JSON.stringify(request);
     if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};

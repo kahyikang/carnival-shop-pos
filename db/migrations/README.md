@@ -305,3 +305,19 @@ order by p.code;
 ```
 
 For recovery, pause the games and resolve any interrupted draw on its original tab first. To resume with the pre-migration odds, restore the saved `pos_stock` function definition and run `notify pgrst,'reload schema';`, then refresh every game tab. Retain the new tables so pool quantities, changes and draw records remain available for reconciliation. Reapplying the migration restores the pool capability and retains the saved pool.
+
+## 021 · Daily prize limits
+
+[Migration 021](021_gacha_daily_limits.sql) requires migration 020. It uses the existing award log, including awards recorded earlier on the same Malaysian calendar day. Existing prizes start without a cap and retain their remaining quantities. No sales or stock records are changed.
+
+1. After owner approval, apply the full script in Supabase SQL Editor and reload Admin and both game tabs.
+2. Open **Admin → Gacha prize pool**, enter a positive **Daily limit** beside each prize you want to cap, and save. A blank field means no cap.
+3. Verify that the fields and today's award counts appear in Admin. The read-only query below shows stored limits and quantities. Test awards only in the local preview.
+
+```sql
+select p.code, i.remaining, i.daily_limit
+from pos_private.gacha_pool_items i join pos_private.products p using (product_id)
+order by p.code;
+```
+
+To remove a cap, clear that item's Daily limit and save. The award log and remaining pool quantities are retained. If recovering by reapplying migration 020, reapply 021 afterwards to restore daily enforcement before resuming draws.

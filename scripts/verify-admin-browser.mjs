@@ -343,7 +343,7 @@ try{
   await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");
   await unlock();
   await click('#openGachaPool');
-  await waitFor("document.querySelectorAll('#gachaPoolItems input').length>0");
+  await waitFor("document.querySelectorAll('#gachaPoolItems [data-daily-limit]').length>0");
   for(const width of [1440,768,390,320]){
     await browser.viewport(width,900);
     assert.equal(await evaluate("document.getElementById('gachaPoolDialog').scrollWidth<=document.getElementById('gachaPoolDialog').clientWidth+1"),true);
@@ -351,7 +351,8 @@ try{
   await fill({gachaPoolSearch:'DEMO-RECODED'});
   assert.equal(await evaluate("document.querySelectorAll('.gacha-pool-item:not([hidden])').length"),1);
   await evaluate(`for(const field of document.querySelectorAll('#gachaOdds input'))field.value=field.dataset.tier==='badge'?'100':'0';
-    for(const field of document.querySelectorAll('#gachaPoolItems input'))field.value=field.parentElement.parentElement.hidden?'0':'2';
+    for(const field of document.querySelectorAll('#gachaPoolItems [data-prize]'))field.value=field.closest('.gacha-pool-item').hidden?'0':'2';
+    document.querySelector('.gacha-pool-item:not([hidden]) [data-daily-limit]').value='1';
     document.querySelector('#gachaOdds input').dispatchEvent(new Event('input',{bubbles:true}));`);
   assert.equal(await evaluate("document.getElementById('gachaOddsTotal').textContent"),'Total 100.00%');
   await submit('gachaPoolForm');
@@ -370,13 +371,19 @@ try{
   await browser.navigate('/gacha.html?game=door');
   await waitFor("document.getElementById('result')?.dataset.code==='DEMO-RECODED'");
   await click('#next');
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Daily prize limits reached')");
+  await preview.database.owner.query("update pos_private.gacha_draws set drawn_at=clock_timestamp()-interval '1 day' where result->>'status'='awarded'");
+  await click('#refresh');
   await waitFor("document.getElementById('start')?.disabled===false");
   await click('#start');
   await waitFor("!document.getElementById('result').hidden && document.getElementById('result').dataset.code==='DEMO-RECODED'");
   assert.equal(await evaluate("document.querySelector('#reelTrack .reel-card[data-code=DEMO-RECODED]')!==null"),true);
   await click('#next');
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Daily prize limits reached')");
+  await preview.database.owner.query("update pos_private.gacha_draws set drawn_at=clock_timestamp()-interval '1 day' where result->>'status'='awarded'");
+  await click('#refresh');
   await waitFor("document.getElementById('stockStatus').textContent.includes('Missing prizes: Badge')");
-  checks.push('responsive Admin Gacha setup, shared prize quantities, recovery across games, single-prize reel and depletion');
+  checks.push('responsive Admin Gacha limits, shared daily usage, award recovery across games, next-day availability and depletion');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
   const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}

@@ -1,7 +1,7 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {buildConfiguredPool, buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=custom-pool';
+import {buildConfiguredPool, buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=daily-limits';
 import {createDoorGame} from './gacha-reel.js?v=custom-pool';
 
 const $ = id => document.getElementById(id);
@@ -203,7 +203,11 @@ function loadCabinetDecals() {
   }
 }
 
-function poolReady(missing) {
+function poolReady(missing,dailyLimitReached) {
+  if(dailyLimitReached){
+    setPhase('blocked','Daily prize limits reached. Limits reset at midnight Malaysia time.',true);
+    return false;
+  }
   if (missing.length) {
     setPhase('blocked','Paused. Missing prizes: '+missing.join(', ')+'.',true);
     return false;
@@ -222,10 +226,10 @@ async function refresh(quiet = false) {
   const request = readPool();
   activeRefresh = request;
   try {
-    const {pool,missing} = await request;
+    const {pool,missing,dailyLimitReached} = await request;
     if (activeRefresh !== request) return;
     renderCapsules(pool);
-    if (poolReady(missing)) setPhase('ready',demo ? 'Demo mode' : '');
+    if (poolReady(missing,dailyLimitReached)) setPhase('ready',demo ? 'Demo mode' : '');
   } catch (error) {
     if (activeRefresh !== request) return;
     clearCapsules();
@@ -434,8 +438,8 @@ async function start() {
   if (sound) audio?.resume().catch(()=>{});
   let selected;
   try {
-    const {pool,missing,configured} = await readPool();
-    if (!poolReady(missing)) {renderCapsules(pool);return;}
+    const {pool,missing,configured,dailyLimitReached} = await readPool();
+    if (!poolReady(missing,dailyLimitReached)) {renderCapsules(pool);return;}
     if(configured){
       const id=crypto.randomUUID();
       sessionStorage.setItem(pendingKey,id);
