@@ -50,6 +50,8 @@ After activation, Supabase deducts one pool unit when either game awards a prize
 
 After [migration 021](db/migrations/021_gacha_daily_limits.sql), optionally set a **Daily limit** for any included prize code. For example, a pool quantity of 4 and a daily limit of 1 allows one award of that item per Malaysian calendar day until the four pool units are used. Both games share the cap. Admin shows awards already used today. If a tier has reached a daily cap and has no available prizes, its odds are distributed proportionally among the other tiers for the rest of the day. If every enabled tier is capped, both games wait for the next Malaysian day. A prize still requires remaining pool units and physical stock when its next daily window opens.
 
+After [migration 022](db/migrations/022_gacha_checkout_counts.sql), completed Gacha cashier sales determine the daily count and consume pool units. Spins show a result without using stock, pool units or a daily slot. Supabase refuses checkout if another cashier used the last slot before payment was recorded. Cancelling a Gacha sale releases its daily slot and restores physical stock. Configure any pool replenishment separately in Admin.
+
 Local browser checks cover both games, the shared Admin settings, stock failures, interrupted award recovery, depletion, fullscreen and responsive layouts.
 
 For a database-backed Admin and cashier preview with fictional inventory:

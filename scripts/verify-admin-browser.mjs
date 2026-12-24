@@ -371,16 +371,20 @@ try{
   await browser.navigate('/gacha.html?game=door');
   await waitFor("document.getElementById('result')?.dataset.code==='DEMO-RECODED'");
   await click('#next');
-  await waitFor("document.getElementById('stockStatus').textContent.includes('Daily prize limits reached')");
-  await preview.database.owner.query("update pos_private.gacha_draws set drawn_at=clock_timestamp()-interval '1 day' where result->>'status'='awarded'");
-  await click('#refresh');
   await waitFor("document.getElementById('start')?.disabled===false");
   await click('#start');
   await waitFor("!document.getElementById('result').hidden && document.getElementById('result').dataset.code==='DEMO-RECODED'");
   assert.equal(await evaluate("document.querySelector('#reelTrack .reel-card[data-code=DEMO-RECODED]')!==null"),true);
+  const prize=await sqlRow('DEMO-RECODED');
+  const checkoutPrize=()=>preview.database.rpc('pos_checkout',{p_token:shop.token,p_id:crypto.randomUUID(),p_day:1,
+    p_cashier:'Fictional Gacha cashier',p_payment:'Cash',p_promotion:'gacha',p_expected_total:500,
+    p_items:[{code:prize.code,product_id:prize.product_id,qty:1}]});
+  assert.equal((await checkoutPrize()).status,'completed');
   await click('#next');
   await waitFor("document.getElementById('stockStatus').textContent.includes('Daily prize limits reached')");
-  await preview.database.owner.query("update pos_private.gacha_draws set drawn_at=clock_timestamp()-interval '1 day' where result->>'status'='awarded'");
+  await preview.database.owner.query("update pos_private.sales set created_at=clock_timestamp()-interval '1 day' where promotion='gacha'");
+  assert.equal((await checkoutPrize()).status,'completed');
+  await preview.database.owner.query("update pos_private.sales set created_at=clock_timestamp()-interval '1 day' where promotion='gacha' and created_at>clock_timestamp()-interval '1 hour'");
   await click('#refresh');
   await waitFor("document.getElementById('stockStatus').textContent.includes('Missing prizes: Badge')");
   checks.push('responsive Admin Gacha limits, shared daily usage, award recovery across games, next-day availability and depletion');

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {createLocalDatabase,callLocalRpc} from '../../scripts/local-database.mjs';
 
 test('the shared Gacha configuration validates Admin changes and consumes quotas once', {timeout:60000},async t=>{
-  const db=await createLocalDatabase({seed:true});
+  const db=await createLocalDatabase({seed:true,gachaCheckoutCounts:false});
   t.after(db.close);
   const cashier=await db.connect({anon:true}),other=await db.connect({anon:true});
   const shop=async client=>({p_token:(await callLocalRpc(client,'pos_login',{p_pin:db.credentials.shopPin})).token});
@@ -77,4 +78,37 @@ test('the shared Gacha configuration validates Admin changes and consumes quotas
   assert.equal(dayPool.play_odds.badge,undefined);
   assert.equal(dayPool.play_odds.scarf,1);
   assert.equal((await db.rpc('pos_gacha_draw',{...auth,p_id:crypto.randomUUID()})).award.code,scarf.code);
+
+  const migration=await readFile(new URL('../../db/migrations/022_gacha_checkout_counts.sql',import.meta.url),'utf8');
+  await db.owner.query(migration);
+  await db.owner.query(migration);
+  const beforePreview=await db.rpc('pos_admin_gacha_pool',admin);
+  assert.equal(beforePreview.checkout_counts,true);
+  assert.equal(beforePreview.items.find(item=>item.code===badge.code).awarded_today,0);
+  assert.deepEqual((await drawAttempts()).map(draw=>draw.status),['awarded','awarded']);
+  assert.deepEqual(await db.rpc('pos_admin_gacha_pool',admin),beforePreview);
+
+  const makeSale=authentication=>({...authentication,p_id:crypto.randomUUID(),p_day:1,
+    p_cashier:'Fictional Gacha cashier',p_payment:'Cash',p_promotion:'gacha',
+    p_items:[{code:badge.code,qty:1,product_id:badge.product_id}],p_expected_total:500});
+  const saleRequests=[makeSale(auth),makeSale(otherAuth)];
+  const checkouts=await Promise.allSettled([
+    callLocalRpc(cashier,'pos_checkout',saleRequests[0]),callLocalRpc(other,'pos_checkout',saleRequests[1])
+  ]);
+  const winnerIndex=checkouts.findIndex(result=>result.status==='fulfilled');
+  assert.notEqual(winnerIndex,-1);
+  assert.match(checkouts[1-winnerIndex].reason.message,/Gacha daily limit reached/);
+  const winningSale=checkouts[winnerIndex].value;
+  const cashierConnection=winnerIndex===0?cashier:other;
+  assert.deepEqual(await callLocalRpc(cashierConnection,'pos_checkout',saleRequests[winnerIndex]),winningSale);
+  const afterCheckout=await db.rpc('pos_admin_gacha_pool',admin);
+  const checkedOut=afterCheckout.items.find(item=>item.code===badge.code);
+  assert.deepEqual([checkedOut.awarded_today,checkedOut.remaining,checkedOut.stock],[1,1,badge.stock-1]);
+  assert.equal(afterCheckout.play_odds.badge,undefined);
+  await db.owner.query("update pos_private.sales set created_at='2030-12-23 15:59:59+00' where id=$1",[winningSale.id]);
+  assert.equal((await snapshotAt('2030-12-23 15:59:59.999+00')).play_odds.badge,undefined);
+  assert.equal((await snapshotAt('2030-12-23 16:00:00+00')).play_odds.badge,9999);
+  await db.owner.query('update pos_private.sales set created_at=clock_timestamp() where id=$1',[winningSale.id]);
+  await db.rpc('pos_cancel',{...auth,p_admin:db.credentials.adminPin,p_id:winningSale.id,p_reason:'Fictional cancellation'});
+  assert.equal((await db.rpc('pos_admin_gacha_pool',admin)).items.find(item=>item.code===badge.code).awarded_today,0);
 });

@@ -44,6 +44,9 @@ export function bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError})
       if(!access.valid())return;
       if(!Number.isSafeInteger(result?.version)||!Array.isArray(result.items))throw Error('Prize pool response was unreadable.');
       settings=result;
+      $('gachaPoolGuide').textContent=result.checkout_counts?
+        'Both games share these odds and quantities. Gacha checkout uses pool units. Set a quantity to 0 to exclude an item.':
+        'Both games share these odds and quantities. Set a quantity to 0 to exclude an item. Each draw uses one pool unit.';
       $('gachaDailyGuide').hidden=result.daily_limits!==true;
       for(const input of odds.querySelectorAll('input')){
         input.value=(result.odds?.[input.dataset.tier]??prizes.find(prize=>prize.id===input.dataset.tier).weight)/100;
@@ -54,7 +57,7 @@ export function bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError})
         const caption=item.assignable?'Stock '+item.stock:'Unavailable · set quantity to 0';
         const limit=result.daily_limits?'<label>Daily limit<input type="number" data-daily-limit min="1" max="1000000" step="1"'+
           ' aria-label="Daily limit for '+esc(item.code)+'" placeholder="No cap" value="'+(item.daily_limit??'')+'">'+
-          '<small>Awarded today: '+item.awarded_today+'</small></label>':'';
+          '<small>'+(result.checkout_counts?'Checked out today: ':'Awarded today: ')+item.awarded_today+'</small></label>':'';
         return '<div class="gacha-pool-item" data-search="'+esc((item.code+' '+item.name).toLowerCase())+
           '" data-tier="'+esc(item.category)+'">'+productPhoto(item)+'<span><strong>'+esc(item.code)+'</strong><small>'+
           esc(caption)+'</small></span><label>Pool quantity<input type="number" data-prize="'+esc(item.product_id)+

@@ -71,7 +71,7 @@
 <dialog id="gachaPoolDialog" aria-labelledby="gachaPoolHeading">
   <form id="gachaPoolForm" novalidate>
     <div class="section-heading"><h2 id="gachaPoolHeading">Gacha prize pool</h2><button type="button" class="secondary" data-close="gachaPoolDialog">Close</button></div>
-    <p class="muted">Both games share these odds and quantities. Set a quantity to 0 to exclude an item. Each draw uses one pool unit.</p>
+    <p id="gachaPoolGuide" class="muted"></p>
     <p id="gachaDailyGuide" class="muted" hidden>Leave the daily limit blank for no cap. Daily counts reset at midnight Malaysia time.</p>
     <fieldset id="gachaOddsField"><legend>Prize probabilities (%)</legend><div id="gachaOdds" class="admin-form-grid"></div><output id="gachaOddsTotal"></output></fieldset>
     <div class="admin-form-grid">
@@ -87,5 +87,5 @@
     </div>
   </form>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=daily-limits"></script>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=gacha-checkout-counts"></script>
 </body></html>

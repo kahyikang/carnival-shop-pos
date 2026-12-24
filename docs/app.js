@@ -3,7 +3,7 @@ import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate,
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
 import {PromotionSelection} from './promotions.js?v=scarf-48';
-import {CheckoutSession,createRpc,RpcError} from './checkout.js?v=reuse-item-codes';
+import {CheckoutSession,createRpc,RpcError} from './checkout.js?v=gacha-checkout-counts';
 import {campDayFromDate,dateForCampDay,malaysiaDateValue} from './camp-day.js?v=order-date';
 import {confirmAction} from './confirm-dialog.js?v=receipt-preview';
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -36,7 +36,7 @@ export async function callLocalRpc(client,name,args={}){
 }
 
 // Connections are constructed here, never from environment URLs or docs/config.js.
-export async function createLocalDatabase({migrate=true,seed=false}={}){
+export async function createLocalDatabase({migrate=true,seed=false,gachaCheckoutCounts=true}={}){
   const directory=await mkdtemp(join(tmpdir(),'carnival-pos-test-'));
   const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
   const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
@@ -80,6 +80,7 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
       await owner.query(await readFile(new URL('../db/migrations/019_scarf_three_for_48.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/020_configurable_gacha_pool.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/021_gacha_daily_limits.sql',import.meta.url),'utf8'));
+      if(gachaCheckoutCounts)await owner.query(await readFile(new URL('../db/migrations/022_gacha_checkout_counts.sql',import.meta.url),'utf8'));
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

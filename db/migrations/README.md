@@ -321,3 +321,20 @@ order by p.code;
 ```
 
 To remove a cap, clear that item's Daily limit and save. The award log and remaining pool quantities are retained. If recovering by reapplying migration 020, reapply 021 afterwards to restore daily enforcement before resuming draws.
+
+## 022 · Count Gacha checkouts
+
+[Migration 022](022_gacha_checkout_counts.sql) requires migration 021. After approval, run the full script in Supabase SQL Editor and refresh the cashier, Admin and game tabs. Admin displays **Checked out today**. This sums completed Gacha sale quantities by the recorded checkout time in Malaysia, including any earlier qualifying sales from today. Existing draw history and pool balances are preserved. Prior spins, including manually logged draws, are excluded from the daily count. Review any pool quantities reduced by earlier accidental spins and correct them in Admin as needed.
+
+Checkout enforces the configured pool quantities and daily limits in the same transaction as the sale. A rejected checkout leaves the pool and stock unchanged. A cancelled sale releases its daily slot and restores stock, and any pool replenishment is managed separately.
+
+Verify installation without making a live sale:
+
+```sql
+select item->>'code' as code, item->>'awarded_today' as checked_out_today,
+       item->>'daily_limit' as daily_limit, item->>'remaining' as pool_remaining
+from jsonb_array_elements(pos_private.gacha_snapshot(true)->'items') item
+where item->>'code'='10-F01';
+```
+
+To recover the 021 behavior, pause the games and checkouts, drop trigger `debit_gacha_pool_on_checkout` from `pos_private.sale_lines` and reapply migration 021 before reopening. This retains all existing sales, draws and pool balances.
