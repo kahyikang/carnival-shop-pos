@@ -36,7 +36,7 @@ On Windows PowerShell, if scripts are disabled, use `npm.cmd test` and `npm.cmd 
 
 Run `npm.cmd run start:demo` and open http://127.0.0.1:8000/gacha.html. The demo has fictional stock for all prize tiers.
 
-In the live POS, open the shop and choose **Gacha Machine**. It opens on the same site and uses the existing shop session to read stock. A direct visit without an active session offers a link to unlock the shop first. The game uses stock reads only. The cashier uses the existing Gacha mode to record the awarded code and the RM5 sale separately.
+In the live POS, open the shop and choose **Gacha Machine**. It opens on the same site and uses the existing shop session. A direct visit without an active session offers a link to unlock the shop first. The cashier uses the existing Gacha mode to record the awarded code and the RM5 sale separately.
 
 After [migration 018](db/migrations/018_gacha_grand_prize.sql), the odds in both games are 0.5% for the RM80 item `10-F01`, 1% for other RM30 or RM40 Sets, 2% for scarves, 66.5% for RM6 badges, and 10% each for tattoos, wristbands and bags. Prizes require active stock, a confirmed price and a cleared pending hold. Ordinary prizes must cost RM6. The machine refreshes capsules and product photos every eight seconds while visible and idle, and rechecks stock before each draw. If stock cannot be read or a prize tier is empty, draws pause to preserve the configured odds.
 
@@ -44,7 +44,11 @@ The glass shows one capsule per eligible merchandise code in staggered rows. Cap
 
 Select **Anywhere Door** on the Gacha page to open the door and spin the prize reel. The reel uses the same stock, draw odds and saved award as the claw. It slows over five seconds to the drawn item. In both games, badges reveal two stars, tattoos, wristbands and bags three, scarves four, and badge sets five.
 
-Local browser checks cover the responsive machine, fullscreen, stock failures, prize reveal, keeping the same prize after reload, and use of the stock-reading RPC only.
+After [migration 020](db/migrations/020_configurable_gacha_pool.sql), open **Admin → Gacha prize pool** to set the shared tier probabilities and the remaining quantity for each eligible prize code. Probabilities must total 100%. Set a tier to 0% to switch it off, and an item quantity to 0 to exclude it. Counts must fit current active, confirmed stock. For the initial setup, the form starts with the existing odds and current quantities for eligible items. Review them and save to activate the shared pool.
+
+After activation, Supabase deducts one pool unit when either game awards a prize. The same draw ID recovers an interrupted result without using another unit. Within each tier, items with more available pool units are more likely to be drawn. Both games pause when any tier with positive odds runs out. The pool allocates draw opportunities. Physical stock is deducted when the cashier records the RM5 sale, so record each award promptly and keep the prize stock available for fulfilment. A sale cancellation restores inventory through the existing cashier flow. To add an awarded unit back to the pool, adjust its remaining quantity in Admin.
+
+Local browser checks cover both games, the shared Admin settings, stock failures, interrupted award recovery, depletion, fullscreen and responsive layouts.
 
 For a database-backed Admin and cashier preview with fictional inventory:
 

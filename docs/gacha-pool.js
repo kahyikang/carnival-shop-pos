@@ -49,6 +49,15 @@ export function missingPrizes(pool) {
   return oddsFor(pool).filter(({id}) => !pool.get(id)?.length).map(({label}) => label);
 }
 
+export function buildConfiguredPool(settings) {
+  const enabled=prizes.filter(({id})=>settings.odds[id]>0);
+  const pool=new Map(enabled.map(({id})=>[id,[]]));
+  for(const item of settings.items) {
+    if(item.available>0&&pool.has(item.category)) pool.get(item.category).push(item);
+  }
+  return {pool,missing:enabled.filter(({id})=>!pool.get(id).length).map(({label})=>label)};
+}
+
 export function prizeForTicket(ticket, odds = prizes) {
   if (!Number.isInteger(ticket) || ticket < 0 || ticket >= 10000) throw RangeError('Invalid prize ticket.');
   for (const prize of odds) {

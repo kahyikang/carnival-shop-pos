@@ -8,3 +8,11 @@
 .promotion-item .admin-photo{width:46px;height:46px}
 .promotion-item span>small{display:block;margin-top:3px}
 .promotion-item input{width:18px;min-height:18px;margin:0}
+#gachaPoolDialog{max-width:min(700px,96vw)}
+#gachaPoolItems{max-height:38vh;overflow:auto;margin:12px 0}
+.gacha-pool-item{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(80px,110px);align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 2px;overflow-wrap:anywhere}
+.gacha-pool-item[hidden]{display:none}
+.gacha-pool-item .admin-photo{width:40px;height:40px}
+.gacha-pool-item small{display:block}
+.gacha-pool-item input{width:100%;margin:0}
+#gachaPoolStatus{overflow-wrap:anywhere}

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · Carnival Shop</title><link rel="stylesheet" href="./style.css?v=action-dialog"><link rel="stylesheet" href="./admin.css?v=custom-flash"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · Carnival Shop</title><link rel="stylesheet" href="./style.css?v=action-dialog"><link rel="stylesheet" href="./admin.css?v=custom-pool"></head>
 <body>
 <header class="top"><div class="brand"><span class="mark">C</span><div><strong>Carnival Shop</strong><small>Merchandise administration</small></div></div><a class="header-link" href="./index.html" target="_blank" rel="noopener">Open POS</a><button id="lockAdmin" class="secondary hidden">Lock Admin</button></header>
 <main class="admin-shell">
@@ -8,7 +8,7 @@
   <section id="shopGate" class="gate hidden"><div class="panel"><h1>Open the shop</h1><form id="shopLogin"><label for="shopPin">Shared shop PIN</label><input id="shopPin" type="password" autocomplete="current-password" required><button class="primary">Verify shop access</button></form></div></section>
   <section id="adminGate" class="gate hidden"><div class="panel"><h1>Unlock Admin</h1><p>Locks after 15 minutes of inactivity.</p><form id="adminLogin"><label for="adminLabel">Administrator / counter label</label><input id="adminLabel" maxlength="60" placeholder="e.g. Supervisor, Counter A"><label for="adminPin">Administrator PIN</label><input id="adminPin" type="password" autocomplete="current-password" required><button class="primary">Unlock Admin</button></form></div></section>
   <section id="adminApp" class="hidden">
-    <div class="section-heading"><div><h1>Merchandise</h1><small id="adminIdentity"></small></div><div class="admin-toolbar"><button type="button" id="openPromotions" class="secondary">Promotions</button><button id="refreshAdmin" class="secondary">Refresh</button><button id="allHistory" class="secondary">View history</button><button id="newProduct" class="primary">Add merchandise</button></div></div>
+    <div class="section-heading"><div><h1>Merchandise</h1><small id="adminIdentity"></small></div><div class="admin-toolbar"><button type="button" id="openPromotions" class="secondary">Promotions</button><button type="button" id="openGachaPool" class="secondary">Gacha prize pool</button><button id="refreshAdmin" class="secondary">Refresh</button><button id="allHistory" class="secondary">View history</button><button id="newProduct" class="primary">Add merchandise</button></div></div>
     <div id="adminPending" class="checkout-status hidden"><p id="adminPendingText" role="status"></p><div class="admin-toolbar"><button id="retryAdmin" class="primary">Retry same change</button><button id="checkAdmin" class="secondary">Check outcome</button></div></div>
     <div class="filters"><input id="adminSearch" type="search" placeholder="Search code, name, category or year" aria-label="Search merchandise"><select id="filterCategory" aria-label="Filter category"><option value="">All categories</option></select><select id="filterCollection" aria-label="Filter collection"><option value="">All collections</option></select><select id="filterStatus" aria-label="Filter status"><option value="">All statuses</option><option value="available">Available for sale</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="pending">Pending</option><option value="unpriced">Unpriced</option><option value="out-of-stock">Out of stock</option></select></div>
     <p id="productCount" class="muted" role="status"></p><div id="adminProducts" class="admin-products"></div>
@@ -68,5 +68,23 @@
     <button type="button" class="secondary" id="disablePromotion">Disable selected</button>
   </div>
 </dialog>
-<script src="./config.js"></script><script type="module" src="./admin.js?v=reuse-item-codes"></script>
+<dialog id="gachaPoolDialog" aria-labelledby="gachaPoolHeading">
+  <form id="gachaPoolForm" novalidate>
+    <div class="section-heading"><h2 id="gachaPoolHeading">Gacha prize pool</h2><button type="button" class="secondary" data-close="gachaPoolDialog">Close</button></div>
+    <p class="muted">Both games share these odds and quantities. Set a quantity to 0 to exclude an item. Each draw uses one pool unit.</p>
+    <fieldset id="gachaOddsField"><legend>Prize probabilities (%)</legend><div id="gachaOdds" class="admin-form-grid"></div><output id="gachaOddsTotal"></output></fieldset>
+    <div class="admin-form-grid">
+      <label>Search prizes<input id="gachaPoolSearch" type="search" placeholder="Item code or name"></label>
+      <label>Prize tier<select id="gachaPoolTier"><option value="">All tiers</option></select></label>
+    </div>
+    <div id="gachaPoolItems"></div>
+    <label>Change note (optional)<input id="gachaPoolReason" maxlength="200"></label>
+    <p id="gachaPoolStatus" role="status"></p>
+    <div class="admin-toolbar">
+      <button id="saveGachaPool" type="submit" class="primary">Save prize pool</button>
+      <button id="reloadGachaPool" type="button" class="secondary">Reload pool</button>
+    </div>
+  </form>
+</dialog>
+<script src="./config.js"></script><script type="module" src="./admin.js?v=custom-pool"></script>
 </body></html>

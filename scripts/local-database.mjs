@@ -16,6 +16,10 @@ export const rpcDefinitions={
   pos_admin_keepalive:[['p_token','text'],['p_admin_token','text']],pos_admin_logout:[['p_token','text'],['p_admin_token','text']],
   pos_admin_products:[['p_token','text'],['p_admin_token','text']],
   pos_flash_campaign:[['p_token','text']],
+  pos_gacha_pool:[['p_token','text']],
+  pos_gacha_draw:[['p_token','text'],['p_id','uuid']],
+  pos_admin_gacha_pool:[['p_token','text'],['p_admin_token','text']],
+  pos_admin_save_gacha_pool:[['p_token','text'],['p_admin_token','text'],['p_id','uuid'],['p_version','bigint'],['p_odds','jsonb'],['p_items','jsonb'],['p_reason','text']],
   pos_item_photo:[['p_token','text'],['p_code','text']],
   pos_item_photo_identified:[['p_token','text'],['p_product_id','uuid']],
   pos_admin_flash_campaign:[['p_token','text'],['p_admin_token','text'],['p_mode','text'],['p_buy','integer'],['p_free','integer'],['p_version','integer']],
@@ -74,6 +78,7 @@ export async function createLocalDatabase({migrate=true,seed=false}={}){
       await owner.query(await readFile(new URL('../db/migrations/017_reuse_item_codes.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/018_gacha_grand_prize.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/019_scarf_three_for_48.sql',import.meta.url),'utf8'));
+      await owner.query(await readFile(new URL('../db/migrations/020_configurable_gacha_pool.sql',import.meta.url),'utf8'));
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

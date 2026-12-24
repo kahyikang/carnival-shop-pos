@@ -1,8 +1,8 @@
 import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
-import {buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=grand-prize-tiers';
-import {createDoorGame} from './gacha-reel.js?v=shared-prize';
+import {buildConfiguredPool, buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=custom-pool';
+import {createDoorGame} from './gacha-reel.js?v=custom-pool';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
@@ -12,6 +12,7 @@ const door=page.searchParams.get('game')==='door';
 const rpc = createRpc(config);
 const images = createProductImages(rpc,()=>sessionStorage.getItem('posToken'));
 const storageKey = 'gachaAward:' + (demo ? 'demo' : config.supabaseUrl ?? 'unconfigured');
+const pendingKey = storageKey + ':pending';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const demoPhotos = new Map([
   ['DEMO-S01','2018-S02'], ['DEMO-B01','2018-B01'], ['DEMO-B02','2018-B01a'],
@@ -32,6 +33,7 @@ let phase = 'loading';
 let activeRefresh;
 let renderedPool;
 let currentAward;
+let pendingDraw;
 let readingAward = false;
 let sound = false;
 let audio;
@@ -76,7 +78,13 @@ async function readProducts() {
 }
 async function readPool() {
   const products=await readProducts();
-  return buildPrizePool(products,demo||(Array.isArray(products)&&products.some(p=>p.gacha_prize_tiers===2)));
+  if(!demo&&Array.isArray(products)&&products.some(p=>p.configurable_gacha===true)){
+    const settings=await rpc('pos_gacha_pool',{p_token:sessionStorage.getItem('posToken')});
+    if(!settings||!Array.isArray(settings.items)||!Object.hasOwn(settings,'odds'))throw Error('Prize pool response was unreadable.');
+    if(settings.odds)return {...buildConfiguredPool(settings),configured:true};
+  }
+  const pool=buildPrizePool(products,demo||(Array.isArray(products)&&products.some(p=>p.gacha_prize_tiers===2)));
+  return {pool,missing:missingPrizes(pool),configured:false};
 }
 
 function prizePhoto(item) {
@@ -195,8 +203,7 @@ function loadCabinetDecals() {
   }
 }
 
-function poolReady(pool) {
-  const missing = missingPrizes(pool);
+function poolReady(missing) {
   if (missing.length) {
     setPhase('blocked','Paused. Missing prizes: '+missing.join(', ')+'.',true);
     return false;
@@ -210,15 +217,15 @@ function clearCapsules() {
 }
 
 async function refresh(quiet = false) {
-  if (activeRefresh) return;
+  if (activeRefresh||pendingDraw) return;
   if (!quiet) setPhase('loading');
   const request = readPool();
   activeRefresh = request;
   try {
-    const pool = await request;
+    const {pool,missing} = await request;
     if (activeRefresh !== request) return;
     renderCapsules(pool);
-    if (poolReady(pool)) setPhase('ready',demo ? 'Demo mode' : '');
+    if (poolReady(missing)) setPhase('ready',demo ? 'Demo mode' : '');
   } catch (error) {
     if (activeRefresh !== request) return;
     clearCapsules();
@@ -389,6 +396,37 @@ async function refreshAward() {
   } finally {readingAward=false;}
 }
 
+function validAward(award) {
+  return award&&prizes.some(prize=>prize.id===award.category)&&typeof award.code==='string'&&typeof award.name==='string';
+}
+
+async function confirmDraw() {
+  const reply=await rpc('pos_gacha_draw',{p_token:sessionStorage.getItem('posToken'),p_id:pendingDraw});
+  if(reply?.id!==pendingDraw||!(reply.status==='unavailable'||(reply.status==='awarded'&&validAward(reply.award)))){
+    throw Error('Prize response was unreadable.');
+  }
+  if(reply.status==='awarded')sessionStorage.setItem(storageKey,JSON.stringify(reply.award));
+  sessionStorage.removeItem(pendingKey);
+  pendingDraw=undefined;
+  return reply.award;
+}
+
+function drawUncertain(error) {
+  setPhase('blocked','Draw not confirmed. Use Retry draw. '+error.message,true);
+  $('refresh').textContent='Retry draw';
+}
+
+async function retryDraw() {
+  if(!pendingDraw||phase==='rolling')return;
+  setPhase('rolling');
+  try {
+    const award=await confirmDraw();
+    $('refresh').textContent='Refresh stock';
+    if(award){reveal(award,false);refreshAward();}
+    else await refresh();
+  } catch(error){drawUncertain(error);}
+}
+
 async function start() {
   if (phase !== 'ready') return;
   activeRefresh = undefined;
@@ -396,11 +434,23 @@ async function start() {
   if (sound) audio?.resume().catch(()=>{});
   let selected;
   try {
-    const pool = await readPool();
-    if (!poolReady(pool)) {renderCapsules(pool);return;}
-    const award = drawPrize(pool);
-    sessionStorage.setItem(storageKey,JSON.stringify(award));
-    selected = award;
+    const {pool,missing,configured} = await readPool();
+    if (!poolReady(missing)) {renderCapsules(pool);return;}
+    if(configured){
+      const id=crypto.randomUUID();
+      sessionStorage.setItem(pendingKey,id);
+      pendingDraw=id;
+      selected=await confirmDraw();
+      if(!selected){await refresh();return;}
+      if(!pool.get(selected.category)?.some(item=>item.code===selected.code)){
+        for(const [category,items] of pool)pool.set(category,items.filter(item=>item.code!==selected.code));
+        pool.set(selected.category,[...(pool.get(selected.category)??[]),selected]);
+      }
+    }else{
+      const award=drawPrize(pool);
+      sessionStorage.setItem(storageKey,JSON.stringify(award));
+      selected=award;
+    }
     tones([392,494,587]);
     if(doorGame)await doorGame.roll(pool,selected);
     else {
@@ -410,6 +460,7 @@ async function start() {
     }
   } catch (error) {
     if (!selected) {
+      if(pendingDraw){drawUncertain(error);return;}
       clearCapsules();
       setPhase('blocked','Roll paused. '+error.message,true);
       return;
@@ -422,10 +473,13 @@ async function start() {
 }
 
 $('start').onclick = start;
-$('refresh').onclick = () => {if (phase==='ready'||phase==='blocked') refresh();};
+$('refresh').onclick = () => {
+  if(pendingDraw){retryDraw();return;}
+  if(phase==='ready'||phase==='blocked')refresh();
+};
 $('next').onclick = async () => {
   if (phase !== 'result') return;
-  try {sessionStorage.removeItem(storageKey);}
+  try {sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(storageKey);pendingDraw=undefined;}
   catch {$('stockStatus').textContent='Could not clear the current prize. Keep this result for the cashier.';return;}
   currentAward=undefined;
   $('result').hidden=true;
@@ -465,11 +519,13 @@ try {
   loadCabinetDecals();
   if(!doorGame)new ResizeObserver(()=>{if (phase!=='rolling') layoutCapsules();}).observe($('capsules'));
   const saved=JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+  pendingDraw=sessionStorage.getItem(pendingKey)||undefined;
   if (saved) {
-    if (!prizes.some(prize=>prize.id===saved.category)||typeof saved.code!=='string'||typeof saved.name!=='string') throw Error();
+    if (!validAward(saved)) throw Error();
     reveal(saved,false);
     refreshAward();
-  } else refresh();
+  } else if(pendingDraw)retryDraw();
+  else refresh();
   if (!demo) {
     setInterval(refreshVisibleStock, stockRefreshMs);
     document.addEventListener('visibilitychange', refreshVisibleStock);

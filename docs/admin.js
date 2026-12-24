@@ -4,6 +4,7 @@ import {money} from './pricing.js?v=custom-flash';
 import {createRpc} from './checkout.js';
 import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=delete-unused-merchandise';
 import {confirmAction} from './confirm-dialog.js?v=1';
+import {bindGachaAdmin} from './admin-gacha.js?v=custom-pool';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
@@ -99,6 +100,7 @@ for(const event of ['pointerdown','keydown'])window.addEventListener(event,()=>{
 for(const id of ['adminSearch','filterCategory','filterCollection','filterStatus'])$(id).addEventListener(id==='adminSearch'?'input':'change',drawProducts);
 $('refreshAdmin').onclick=()=>loadProducts().catch(handleError);
 for(const button of document.querySelectorAll('[data-close]'))button.onclick=()=>$(button.dataset.close).close();
+bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError});
 
 function promotionRows(filtered=true) {
   const flash=$('bulkPromotion').value==='flash';

@@ -338,6 +338,45 @@ try{
   await waitFor("document.querySelector('#cartLines img')?.src.startsWith('data:image/jpeg;base64,')");
   assert.equal(await evaluate("document.querySelector('.product[data-code=\"DEMO-B01\"] img')"),null);
   checks.push('an open cart and its photo follow the original product after its old code is reassigned');
+
+  await browser.navigate('/admin.html');
+  await waitFor("!document.getElementById('adminGate').classList.contains('hidden')");
+  await unlock();
+  await click('#openGachaPool');
+  await waitFor("document.querySelectorAll('#gachaPoolItems input').length>0");
+  for(const width of [1440,768,390,320]){
+    await browser.viewport(width,900);
+    assert.equal(await evaluate("document.getElementById('gachaPoolDialog').scrollWidth<=document.getElementById('gachaPoolDialog').clientWidth+1"),true);
+  }
+  await fill({gachaPoolSearch:'DEMO-RECODED'});
+  assert.equal(await evaluate("document.querySelectorAll('.gacha-pool-item:not([hidden])').length"),1);
+  await evaluate(`for(const field of document.querySelectorAll('#gachaOdds input'))field.value=field.dataset.tier==='badge'?'100':'0';
+    for(const field of document.querySelectorAll('#gachaPoolItems input'))field.value=field.parentElement.parentElement.hidden?'0':'2';
+    document.querySelector('#gachaOdds input').dispatchEvent(new Event('input',{bubbles:true}));`);
+  assert.equal(await evaluate("document.getElementById('gachaOddsTotal').textContent"),'Total 100.00%');
+  await submit('gachaPoolForm');
+  await waitFor("document.getElementById('gachaPoolStatus').textContent.includes('saved for both games')");
+  await browser.media([{name:'prefers-reduced-motion',value:'reduce'}]);
+  await browser.navigate('/gacha.html');
+  await waitFor("document.getElementById('start')?.disabled===false");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#capsules .capsule')].map(item=>item.dataset.code)"),['DEMO-RECODED']);
+  preview.faults.afterRpc=async({name,response})=>{
+    if(name!=='pos_gacha_draw')return false;
+    preview.faults.afterRpc=null;
+    response.writeHead(200).end('<html>lost prize response</html>');return true;
+  };
+  await click('#start');
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Draw not confirmed')");
+  await browser.navigate('/gacha.html?game=door');
+  await waitFor("document.getElementById('result')?.dataset.code==='DEMO-RECODED'");
+  await click('#next');
+  await waitFor("document.getElementById('start')?.disabled===false");
+  await click('#start');
+  await waitFor("!document.getElementById('result').hidden && document.getElementById('result').dataset.code==='DEMO-RECODED'");
+  assert.equal(await evaluate("document.querySelector('#reelTrack .reel-card[data-code=DEMO-RECODED]')!==null"),true);
+  await click('#next');
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Missing prizes: Badge')");
+  checks.push('responsive Admin Gacha setup, shared prize quantities, recovery across games, single-prize reel and depletion');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
   const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}

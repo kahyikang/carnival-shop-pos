@@ -6,8 +6,9 @@ export function createReel(items,winner,random,previous=[]){
   const cards=[];
   for(let index=0;index<stop+5;index++){
     const previousCard=cards.at(-1);
-    const choices=decoys.filter(item=>item.code!==previousCard?.code);
-    cards.push(index===stop?winner:choices[random(choices.length)]);
+    const unrepeatable=decoys.filter(item=>item.code!==previousCard?.code);
+    const choices=unrepeatable.length?unrepeatable:decoys;
+    cards.push(index===stop||!choices.length?winner:choices[random(choices.length)]);
   }
   if(cards.length===previous.length&&cards.every((card,index)=>card.code===previous[index])){
     const alternative=decoys.find(item=>[2,3,4].every(index=>cards[index].code!==item.code));

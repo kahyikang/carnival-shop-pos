@@ -285,3 +285,23 @@ After approval, verify `10-F01` is the intended set, has a selling price of RM80
 ## Three scarves for RM48
 
 [Migration 019](019_scarf_three_for_48.sql) updates the three-scarf bundle for eligible RM20 scarves. The two-scarf bundle remains RM35. The checkout reads the current three-scarf price from Supabase, and existing completed sales retain their totals. Apply the full script in Supabase SQL Editor after approval, then refresh the cashier tabs.
+
+## 020 · Shared Gacha prize pool
+
+[Migration 020](020_configurable_gacha_pool.sql) follows migration 019. It adds administrator-verified pool settings, an audit log and a same-ID draw record shared by both games. Existing odds continue until an administrator saves a pool. Checkout continues recording a separate RM5 sale.
+
+1. Pause draws and record outstanding awards. Use the existing database backup procedure. Save the stock RPC definition privately with `select pg_get_functiondef('public.pos_stock(text)'::regprocedure);`.
+2. After owner approval, run the full migration in Supabase SQL Editor. Use the read-only queries below to verify installation. Open **Admin → Gacha prize pool**, review the initial odds and remaining units, and save the approved pool. Refresh every open game tab before resuming draws.
+3. Verify both games display currently available prizes from the same pool. Use the local preview for trial draws.
+
+```sql
+select to_regprocedure('public.pos_gacha_pool(text)') as pool_read,
+       to_regprocedure('public.pos_gacha_draw(text,uuid)') as draw_rpc,
+       to_regprocedure('public.pos_admin_save_gacha_pool(text,text,uuid,bigint,jsonb,jsonb,text)') as admin_save;
+select version, odds from pos_private.gacha_settings;
+select p.code, i.remaining, p.stock
+from pos_private.gacha_pool_items i join pos_private.products p using (product_id)
+order by p.code;
+```
+
+For recovery, pause the games and resolve any interrupted draw on its original tab first. To resume with the pre-migration odds, restore the saved `pos_stock` function definition and run `notify pgrst,'reload schema';`, then refresh every game tab. Retain the new tables so pool quantities, changes and draw records remain available for reconciliation. Reapplying the migration restores the pool capability and retains the saved pool.
