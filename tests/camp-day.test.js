@@ -25,14 +25,16 @@ test('camp days switch at Malaysian midnight during 23–26 December 2026', () =
   }
 });
 
-test('sales time ranges follow Malaysian clock boundaries including overnight',()=>{
+test('sales time ranges follow Malaysian clock boundaries within each calendar day',()=>{
   for(const [timestamp,range] of [
-    ['2026-12-22T21:59:59Z','night'],
-    ['2026-12-22T22:00:00Z','morning'],
+    ['2026-12-22T15:59:59Z','night'],
+    ['2026-12-22T16:00:00Z','morning'],
+    ['2026-12-22T21:59:59Z','morning'],
     ['2026-12-23T04:59:59Z','morning'],
     ['2026-12-23T05:00:00Z','afternoon'],
     ['2026-12-23T10:59:59Z','afternoon'],
     ['2026-12-23T11:00:00Z','night'],
-    ['2026-12-23T16:00:00Z','night'],
+    ['2026-12-24T15:50:00Z','night'],
+    ['2026-12-24T16:00:00Z','morning'],
   ])assert.equal(saleTimeRange(timestamp),range,timestamp);
 });

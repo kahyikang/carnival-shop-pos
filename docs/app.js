@@ -1,5 +1,5 @@
 import {money,promotionLabel} from './pricing.js?v=scarf-48';
-import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate,saleTimeRange} from './sale-records.js?v=sales-time-range';
+import {appliedPromotions,itemBuyFreeLabel,nextDemoSaleNumber,saleCode,saleDate,saleTimeRange} from './sale-records.js?v=sales-time-calendar-day';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
 import {PromotionSelection} from './promotions.js?v=scarf-48';
