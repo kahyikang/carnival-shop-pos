@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#081b4e">
   <title>Gacha Machine · Carnival Shop</title>
-  <link rel="stylesheet" href="./gacha.css?v=grand-prize-tiers">
+  <link rel="stylesheet" href="./gacha.css?v=ten-rolls">
   <link rel="stylesheet" href="./gacha-door.css?v=shared-prize">
 </head>
 <body>
@@ -60,6 +60,10 @@
           <div id="prizeStars" class="prize-stars" role="img"></div>
           <p><code id="prizeCode"></code></p>
         </section>
+        <section class="round-result" id="roundResult" aria-live="polite" hidden>
+          <h2>Congratulations!</h2>
+          <ol id="roundPrizes" aria-label="Round prizes"></ol>
+        </section>
       </div>
       <div class="deck">
         <p id="stockStatus" class="stock-status" role="status"></p>
@@ -69,10 +73,11 @@
           <button class="start next" type="button" id="next" hidden>Next Customer</button>
           <div class="joystick" aria-hidden="true"><span class="joystick-lever"></span></div>
         </div>
+        <button id="startRound" class="round-start" type="button" hidden disabled>Play 10 · RM50</button>
       </div>
     </section>
   </main>
   <script src="./config.js"></script>
-  <script type="module" src="./gacha.js?v=daily-limits"></script>
+  <script type="module" src="./gacha.js?v=ten-rolls"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ export const rpcDefinitions={
   pos_flash_campaign:[['p_token','text']],
   pos_gacha_pool:[['p_token','text']],
   pos_gacha_draw:[['p_token','text'],['p_id','uuid']],
+  pos_gacha_draw_round:[['p_token','text'],['p_id','uuid']],
   pos_admin_gacha_pool:[['p_token','text'],['p_admin_token','text']],
   pos_admin_save_gacha_pool:[['p_token','text'],['p_admin_token','text'],['p_id','uuid'],['p_version','bigint'],['p_odds','jsonb'],['p_items','jsonb'],['p_reason','text']],
   pos_item_photo:[['p_token','text'],['p_code','text']],
@@ -80,7 +81,10 @@ export async function createLocalDatabase({migrate=true,seed=false,gachaCheckout
       await owner.query(await readFile(new URL('../db/migrations/019_scarf_three_for_48.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/020_configurable_gacha_pool.sql',import.meta.url),'utf8'));
       await owner.query(await readFile(new URL('../db/migrations/021_gacha_daily_limits.sql',import.meta.url),'utf8'));
-      if(gachaCheckoutCounts)await owner.query(await readFile(new URL('../db/migrations/022_gacha_checkout_counts.sql',import.meta.url),'utf8'));
+      if(gachaCheckoutCounts){
+        await owner.query(await readFile(new URL('../db/migrations/022_gacha_checkout_counts.sql',import.meta.url),'utf8'));
+        await owner.query(await readFile(new URL('../db/migrations/023_gacha_ten_roll_rounds.sql',import.meta.url),'utf8'));
+      }
     }
     const credentials={shopPin:crypto.randomUUID(),adminPin:crypto.randomUUID()};
     await owner.query("insert into pos_private.settings values(1,extensions.crypt($1,extensions.gen_salt('bf',4)),extensions.crypt($2,extensions.gen_salt('bf',4)))",[credentials.shopPin,credentials.adminPin]);

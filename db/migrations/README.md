@@ -338,3 +338,9 @@ where item->>'code'='10-F01';
 ```
 
 To recover the 021 behavior, pause the games and checkouts, drop trigger `debit_gacha_pool_on_checkout` from `pos_private.sale_lines` and reapply migration 021 before reopening. This retains all existing sales, draws and pool balances.
+
+## 023 · Ten-roll Gacha rounds
+
+[Migration 023](023_gacha_ten_roll_rounds.sql) requires migration 022. After approval, run it in Supabase SQL Editor and refresh both game tabs. **Play 10 · RM50** appears with an active Admin prize pool. A round returns ten results together or reports that ten prizes are unavailable. The round enforces available quantities and caps within its ten results while allowing checkout to remain the point at which the prize quantities are consumed. The journal stores the entire result under one retry ID.
+
+Verify with `select to_regprocedure('public.pos_gacha_draw_round(text,uuid)');`. Use the local preview for trial rounds. To hide new rounds during recovery, restore the `pos_gacha_pool` definition from migration 020, which omits the ten-roll capability flag. Existing pending rounds can still be recovered.

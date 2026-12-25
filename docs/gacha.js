@@ -34,6 +34,7 @@ let activeRefresh;
 let renderedPool;
 let currentAward;
 let pendingDraw;
+let roundsEnabled=false;
 let readingAward = false;
 let sound = false;
 let audio;
@@ -62,6 +63,8 @@ function setPhase(next, status = '', error = false) {
   $('glass').dataset.phase = next;
   $('start').disabled = next !== 'ready';
   $('start').hidden = next === 'result';
+  $('startRound').hidden = !roundsEnabled || next === 'result';
+  $('startRound').disabled = next !== 'ready';
   $('next').hidden = next !== 'result';
   $('refresh').disabled = ['loading','rolling','result'].includes(next);
   $('stockStatus').textContent = status;
@@ -81,7 +84,7 @@ async function readPool() {
   if(!demo&&Array.isArray(products)&&products.some(p=>p.configurable_gacha===true)){
     const settings=await rpc('pos_gacha_pool',{p_token:sessionStorage.getItem('posToken')});
     if(!settings||!Array.isArray(settings.items)||!Object.hasOwn(settings,'odds'))throw Error('Prize pool response was unreadable.');
-    if(settings.odds)return {...buildConfiguredPool(settings),configured:true};
+    if(settings.odds)return {...buildConfiguredPool(settings),configured:true,roundsEnabled:settings.ten_roll_rounds===true};
   }
   const pool=buildPrizePool(products,demo||(Array.isArray(products)&&products.some(p=>p.gacha_prize_tiers===2)));
   return {pool,missing:missingPrizes(pool),configured:false};
@@ -226,8 +229,9 @@ async function refresh(quiet = false) {
   const request = readPool();
   activeRefresh = request;
   try {
-    const {pool,missing,dailyLimitReached} = await request;
+    const {pool,missing,dailyLimitReached,roundsEnabled:canPlayRound} = await request;
     if (activeRefresh !== request) return;
+    roundsEnabled=Boolean(canPlayRound);
     renderCapsules(pool);
     if (poolReady(missing,dailyLimitReached)) setPhase('ready',demo ? 'Demo mode' : '');
   } catch (error) {
@@ -377,13 +381,53 @@ function reveal(item, animate = true) {
   $('next').focus();
 }
 
+function revealRound(awards,animate) {
+  currentAward=awards;
+  $('roundPrizes').replaceChildren(...awards.map((item,index)=>{
+    const card=document.createElement('li');
+    const art=document.createElement('span');
+    art.className='round-art';
+    art.append(artwork(item));
+    const code=document.createElement('code');
+    code.textContent=item.code;
+    const stars=document.createElement('span');
+    stars.className='round-stars';
+    stars.textContent='★'.repeat(starCounts[item.category]);
+    stars.setAttribute('aria-label',starCounts[item.category]+' stars');
+    card.append(art,code,stars);
+    if(animate&&!reducedMotion.matches)card.animate([{opacity:0,transform:'scale(.85)'},{opacity:1,transform:'scale(1)'}],
+      {duration:260,delay:index*65,fill:'backwards'});
+    return card;
+  }));
+  $('roundResult').hidden=false;
+  setPhase('result');
+  $('next').focus();
+}
+
+function showAward(award,animate) {
+  if(Array.isArray(award))revealRound(award,animate);
+  else reveal(award,animate);
+  refreshAward();
+}
+
 async function refreshAward() {
   const award=currentAward;
-  if (readingAward||!award?.product_id) return;
+  if (readingAward||!award||(Array.isArray(award)?!award.some(item=>item.product_id):!award.product_id)) return;
   readingAward=true;
   try {
     const products=await readProducts();
     if (currentAward!==award) return;
+    if(Array.isArray(award)){
+      const updated=award.map(item=>{
+        const product=products.find(p=>p.product_id===item.product_id);
+        if(!product)throw Error('Prize is unavailable');
+        return product.code===item.code&&product.photo_revision===item.photo_revision?item:
+          {...item,code:product.code,photo_revision:product.photo_revision,original_code:product.original_code};
+      });
+      if(updated.some((item,index)=>item!==award[index]))revealRound(updated,false);
+      $('stockStatus').textContent='';
+      return;
+    }
     const product=products.find(p=>p.product_id===award.product_id);
     if (!product) throw Error('Prize is unavailable');
     $('stockStatus').textContent='';
@@ -405,14 +449,18 @@ function validAward(award) {
 }
 
 async function confirmDraw() {
-  const reply=await rpc('pos_gacha_draw',{p_token:sessionStorage.getItem('posToken'),p_id:pendingDraw});
-  if(reply?.id!==pendingDraw||!(reply.status==='unavailable'||(reply.status==='awarded'&&validAward(reply.award)))){
+  const round=pendingDraw.startsWith('round:');
+  const id=round?pendingDraw.slice(6):pendingDraw;
+  const reply=await rpc(round?'pos_gacha_draw_round':'pos_gacha_draw',{p_token:sessionStorage.getItem('posToken'),p_id:id});
+  const award=round?reply?.awards:reply?.award;
+  const valid=round?Array.isArray(award)&&award.length===10&&award.every(validAward):validAward(award);
+  if(reply?.id!==id||!(reply.status==='unavailable'||(reply.status==='awarded'&&valid))){
     throw Error('Prize response was unreadable.');
   }
-  if(reply.status==='awarded')sessionStorage.setItem(storageKey,JSON.stringify(reply.award));
+  if(reply.status==='awarded')sessionStorage.setItem(storageKey,JSON.stringify(award));
   sessionStorage.removeItem(pendingKey);
   pendingDraw=undefined;
-  return reply.award;
+  return reply.status==='awarded'?award:undefined;
 }
 
 function drawUncertain(error) {
@@ -422,45 +470,53 @@ function drawUncertain(error) {
 
 async function retryDraw() {
   if(!pendingDraw||phase==='rolling')return;
+  const round=pendingDraw.startsWith('round:');
   setPhase('rolling');
   try {
     const award=await confirmDraw();
     $('refresh').textContent='Refresh stock';
-    if(award){reveal(award,false);refreshAward();}
-    else await refresh();
+    if(award)showAward(award,false);
+    else await refreshUnavailable(round);
   } catch(error){drawUncertain(error);}
 }
 
-async function start() {
+async function refreshUnavailable(round) {
+  await refresh();
+  if(round&&phase==='ready')$('stockStatus').textContent='There aren’t 10 available prizes for a round. You can still play one roll.';
+}
+
+async function start(round=false) {
   if (phase !== 'ready') return;
   activeRefresh = undefined;
   setPhase('rolling');
   if (sound) audio?.resume().catch(()=>{});
   let selected;
   try {
-    const {pool,missing,configured,dailyLimitReached} = await readPool();
+    const {pool,missing,configured,dailyLimitReached,roundsEnabled:canPlayRound} = await readPool();
     if (!poolReady(missing,dailyLimitReached)) {renderCapsules(pool);return;}
+    if(round&&!canPlayRound){await refresh();return;}
     if(configured){
-      const id=crypto.randomUUID();
+      const id=(round?'round:':'')+crypto.randomUUID();
       sessionStorage.setItem(pendingKey,id);
       pendingDraw=id;
       selected=await confirmDraw();
-      if(!selected){await refresh();return;}
-      if(!pool.get(selected.category)?.some(item=>item.code===selected.code)){
-        for(const [category,items] of pool)pool.set(category,items.filter(item=>item.code!==selected.code));
-        pool.set(selected.category,[...(pool.get(selected.category)??[]),selected]);
-      }
+      if(!selected){await refreshUnavailable(round);return;}
     }else{
       const award=drawPrize(pool);
       sessionStorage.setItem(storageKey,JSON.stringify(award));
       selected=award;
     }
+    const first=Array.isArray(selected)?selected[0]:selected;
+    if(!pool.get(first.category)?.some(item=>item.code===first.code)){
+      for(const [category,items] of pool)pool.set(category,items.filter(item=>item.code!==first.code));
+      pool.set(first.category,[...(pool.get(first.category)??[]),first]);
+    }
     tones([392,494,587]);
-    if(doorGame)await doorGame.roll(pool,selected);
+    if(doorGame)await doorGame.roll(pool,first);
     else {
       renderCapsules(pool);
       renderedPool = undefined; // The animation removes the caught capsule from the pile.
-      await catchCapsule(selected);
+      await catchCapsule(first);
     }
   } catch (error) {
     if (!selected) {
@@ -472,11 +528,11 @@ async function start() {
     doorGame?.reset();
     $('glass').dataset.animationError=error.message;
   }
-  reveal(selected);
-  refreshAward();
+  showAward(selected,true);
 }
 
-$('start').onclick = start;
+$('start').onclick = () => start();
+$('startRound').onclick = () => start(true);
 $('refresh').onclick = () => {
   if(pendingDraw){retryDraw();return;}
   if(phase==='ready'||phase==='blocked')refresh();
@@ -487,6 +543,8 @@ $('next').onclick = async () => {
   catch {$('stockStatus').textContent='Could not clear the current prize. Keep this result for the cashier.';return;}
   currentAward=undefined;
   $('result').hidden=true;
+  $('roundResult').hidden=true;
+  $('roundPrizes').replaceChildren();
   $('confetti').replaceChildren();
   doorGame?.reset();
   for (const animation of $('claw').getAnimations()) animation.cancel();
@@ -525,9 +583,8 @@ try {
   const saved=JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
   pendingDraw=sessionStorage.getItem(pendingKey)||undefined;
   if (saved) {
-    if (!validAward(saved)) throw Error();
-    reveal(saved,false);
-    refreshAward();
+    if (!(Array.isArray(saved)?saved.length===10&&saved.every(validAward):validAward(saved))) throw Error();
+    showAward(saved,false);
   } else if(pendingDraw)retryDraw();
   else refresh();
   if (!demo) {

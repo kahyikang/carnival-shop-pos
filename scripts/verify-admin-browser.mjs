@@ -388,6 +388,34 @@ try{
   await click('#refresh');
   await waitFor("document.getElementById('stockStatus').textContent.includes('Missing prizes: Badge')");
   checks.push('responsive Admin Gacha limits, shared daily usage, award recovery across games, next-day availability and depletion');
+  const poolAuth={p_token:shop.token,p_admin_token:admin.token};
+  const pool=await preview.database.rpc('pos_admin_gacha_pool',poolAuth);
+  await preview.database.rpc('pos_admin_save_gacha_pool',{...poolAuth,p_id:crypto.randomUUID(),p_version:pool.version,
+    p_odds:{grand:0,set:0,scarf:100,badge:9900,tattoo:0,wristband:0,bag:0},
+    p_items:[{product_id:prize.product_id,remaining:2,daily_limit:1},{product_id:(await sqlRow('DEMO-S01')).product_id,remaining:9}],
+    p_reason:'Fictional ten-roll test'});
+  await click('#refresh');
+  await waitFor("!document.getElementById('startRound').disabled");
+  preview.faults.afterRpc=async({name,response})=>{
+    if(name!=='pos_gacha_draw_round')return false;
+    preview.faults.afterRpc=null;
+    response.writeHead(200).end('<html>lost round response</html>');return true;
+  };
+  await click('#startRound');
+  await waitFor("document.getElementById('stockStatus').textContent.includes('Draw not confirmed')");
+  await browser.navigate('/gacha.html');
+  await waitFor("!document.getElementById('roundResult').hidden && document.querySelectorAll('#roundPrizes li').length===10");
+  assert.equal(await evaluate("[...document.querySelectorAll('#roundPrizes code')].filter(item=>item.textContent==='DEMO-RECODED').length"),1);
+  for(const width of [1440,768,390,320]){
+    await browser.viewport(width,900);
+    assert.equal(await evaluate("document.getElementById('roundResult').scrollWidth<=document.getElementById('roundResult').clientWidth+1"),true);
+  }
+  await click('#next');
+  await waitFor("!document.getElementById('startRound').disabled");
+  await click('#startRound');
+  await waitFor("!document.getElementById('roundResult').hidden && document.querySelectorAll('#roundPrizes li').length===10");
+  assert.equal(await evaluate("document.getElementById('startRound').hidden"),true);
+  checks.push('ten-roll Gacha round, same-ID recovery between games, mobile result grid and fresh round after dismissal');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
   const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}

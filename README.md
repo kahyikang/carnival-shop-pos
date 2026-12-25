@@ -52,6 +52,8 @@ After [migration 021](db/migrations/021_gacha_daily_limits.sql), optionally set 
 
 After [migration 022](db/migrations/022_gacha_checkout_counts.sql), completed Gacha cashier sales determine the daily count and consume pool units. Spins show a result without using stock, pool units or a daily slot. Supabase refuses checkout if another cashier used the last slot before payment was recorded. Cancelling a Gacha sale releases its daily slot and restores physical stock. Configure any pool replenishment separately in Admin.
 
+After [migration 023](db/migrations/023_gacha_ten_roll_rounds.sql), both games offer **Play 10 · RM50** when an Admin prize pool is active. One animation leads into ten prize cards. Each roll uses the eligible tier weights for that round. The ten results together fit current physical stock, pool quantities and daily caps. Cashiers record the ten shown prizes in Gacha checkout, including the quantity for repeated item codes. The round itself uses no stock or daily slots, and retrying recovers the same ten prizes.
+
 Local browser checks cover both games, the shared Admin settings, stock failures, interrupted award recovery, depletion, fullscreen and responsive layouts.
 
 For a database-backed Admin and cashier preview with fictional inventory:

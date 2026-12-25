@@ -110,5 +110,25 @@ test('the shared Gacha configuration validates Admin changes and consumes quotas
   assert.equal((await snapshotAt('2030-12-23 16:00:00+00')).play_odds.badge,9999);
   await db.owner.query('update pos_private.sales set created_at=clock_timestamp() where id=$1',[winningSale.id]);
   await db.rpc('pos_cancel',{...auth,p_admin:db.credentials.adminPin,p_id:winningSale.id,p_reason:'Fictional cancellation'});
-  assert.equal((await db.rpc('pos_admin_gacha_pool',admin)).items.find(item=>item.code===badge.code).awarded_today,0);
+  const cancelled=await db.rpc('pos_admin_gacha_pool',admin);
+  assert.equal(cancelled.items.find(item=>item.code===badge.code).awarded_today,0);
+
+  await db.owner.query(await readFile(new URL('../../db/migrations/023_gacha_ten_roll_rounds.sql',import.meta.url),'utf8'));
+  const round=()=>({...auth,p_id:crypto.randomUUID()});
+  assert.equal((await db.rpc('pos_gacha_draw_round',round())).status,'unavailable');
+  await db.rpc('pos_admin_save_gacha_pool',{...capped,p_id:crypto.randomUUID(),p_version:cancelled.version,
+    p_odds:{...p_odds,badge:9999,scarf:1},
+    p_items:[{product_id:badge.product_id,remaining:3,daily_limit:1},{product_id:scarf.product_id,remaining:9}]});
+  const configured=await db.rpc('pos_admin_gacha_pool',admin);
+  assert.equal((await db.rpc('pos_gacha_pool',auth)).ten_roll_rounds,true);
+  const pendingRound=round();
+  const result=await db.rpc('pos_gacha_draw_round',pendingRound);
+  assert.equal(result.status,'awarded');
+  assert.deepEqual(result.awards.map(item=>item.code).sort(),[badge.code,...Array(9).fill(scarf.code)].sort());
+  assert.deepEqual(await db.rpc('pos_gacha_draw_round',pendingRound),result);
+  assert.deepEqual(await db.rpc('pos_admin_gacha_pool',admin),configured);
+  const roundSale={...makeSale(auth),p_expected_total:5000,
+    p_items:[{code:badge.code,qty:1,product_id:badge.product_id},{code:scarf.code,qty:9,product_id:scarf.product_id}]};
+  assert.equal((await db.rpc('pos_checkout',roundSale)).total_cents,5000);
+  assert.equal((await db.rpc('pos_gacha_draw_round',round())).status,'unavailable');
 });

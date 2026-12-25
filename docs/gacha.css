@@ -6,6 +6,15 @@ button{cursor:pointer}
 button:disabled{cursor:default;opacity:.48}
 a:focus-visible,button:focus-visible{outline:3px solid #ffdc69;outline-offset:4px}
 [hidden]{display:none!important}
+.round-start{padding:8px 14px;border:2px solid #174c94;border-radius:12px;background:#fff;color:#174c94;font:inherit;font-weight:800;cursor:pointer}
+.round-start:disabled{opacity:.6;cursor:default}
+.round-result{position:absolute;z-index:7;inset:8px;padding:8px;overflow:auto;text-align:center;background:#071a46f7;border:2px solid #93ccff;border-radius:18px;color:white}
+.round-result h2{margin:0 0 8px;color:var(--gold);font-size:clamp(1rem,3.5vw,1.6rem)}
+#roundPrizes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0;padding:0;list-style:none}
+#roundPrizes li{min-width:0;display:grid;justify-items:center;gap:3px;padding:4px;border-radius:7px;background:#244c88;overflow-wrap:anywhere;font-size:clamp(.65rem,1.6vw,.95rem)}
+.round-art{display:grid;place-items:center;width:100%;height:clamp(24px,7vmin,65px)}
+.round-art :is(img,svg){width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+.round-stars{color:#ffe06a;letter-spacing:-.06em}
 .arcade{max-width:1040px;margin:auto;padding:16px clamp(10px,3vw,30px) 26px}
 .arcade:fullscreen{max-width:none;width:100%;overflow:auto;background:#081836}
 .arcade:fullscreen .machine,.arcade:fullscreen .bar{max-width:1040px;margin-inline:auto}
