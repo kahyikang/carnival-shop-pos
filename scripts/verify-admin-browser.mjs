@@ -411,11 +411,36 @@ try{
     assert.equal(await evaluate("document.getElementById('roundResult').scrollWidth<=document.getElementById('roundResult').clientWidth+1"),true);
   }
   await click('#next');
-  await waitFor("!document.getElementById('startRound').disabled");
-  await click('#startRound');
-  await waitFor("!document.getElementById('roundResult').hidden && document.querySelectorAll('#roundPrizes li').length===10");
-  assert.equal(await evaluate("document.getElementById('startRound').hidden"),true);
-  checks.push('ten-roll Gacha round, same-ID recovery between games, mobile result grid and fresh round after dismissal');
+  await browser.media([{name:'prefers-reduced-motion',value:'no-preference'}]);
+  for(const path of ['/gacha.html','/gacha.html?game=door']){
+    await browser.navigate(path);
+    await waitFor("document.getElementById('startRound')?.disabled===false");
+    await evaluate(`(()=>{
+      window.roundReveals=[];
+      window.roundMotions=0;
+      const animate=Element.prototype.animate;
+      const animatedElement=${JSON.stringify(path.includes('door')?'.door-leaf':'#claw')};
+      Element.prototype.animate=function(...args){
+        const animation=animate.apply(this,args);
+        if(this.matches(animatedElement))window.roundMotions++;
+        animation.playbackRate=50;
+        return animation;
+      };
+      const result=document.getElementById('result');
+      new MutationObserver(()=>{
+        if(!result.hidden)window.roundReveals.push({code:result.dataset.code,
+          nextHidden:document.getElementById('next').hidden});
+      }).observe(result,{attributes:true,attributeFilter:['hidden']});
+    })()`);
+    await click('#startRound');
+    await waitFor("!document.getElementById('roundResult').hidden && document.querySelectorAll('#roundPrizes li').length===10",18000);
+    const sequence=await evaluate("({reveals:window.roundReveals,motions:window.roundMotions,grid:[...document.querySelectorAll('#roundPrizes code')].map(node=>node.textContent)})");
+    assert.deepEqual(sequence.reveals,sequence.grid.map(code=>({code,nextHidden:true})));
+    assert.equal(sequence.motions,path.includes('door')?10:30);
+    await click('#next');
+    await waitFor("document.getElementById('startRound')?.disabled===false");
+  }
+  checks.push('one press animates each of ten prizes in both games, with round recovery and a responsive final grid');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
   const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}

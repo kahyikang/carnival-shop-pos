@@ -2,7 +2,7 @@ import {createRpc} from './checkout.js';
 import {itemPhoto} from './item-photos.js?v=merchandise-photos';
 import {createProductImages} from './product-images.js?v=reuse-item-codes';
 import {buildConfiguredPool, buildPrizePool, demoProducts, drawPrize, missingPrizes, prizes, randomBelow} from './gacha-pool.js?v=daily-limits';
-import {createDoorGame} from './gacha-reel.js?v=custom-pool';
+import {createDoorGame} from './gacha-reel.js?v=round-sequence';
 
 const $ = id => document.getElementById(id);
 const config = window.POS_CONFIG ?? {};
@@ -19,6 +19,7 @@ const demoPhotos = new Map([
   ['DEMO-T01','TS-FLAG'], ['DEMO-W01','2017-W01'], ['DEMO-G01','2019-G01'],
 ]);
 const catchTiming = {sweep:2300, descend:1350, grip:380, lift:2200, release:770};
+const roundSpeed = .38;
 const stockRefreshMs = 8000;
 const starCounts={badge:2,tattoo:3,wristband:3,bag:3,scarf:4,set:5,grand:5};
 const icons = {
@@ -274,7 +275,7 @@ async function moveClaw(points, duration) {
   motion.cancel();
 }
 
-async function catchCapsule(selected) {
+async function catchCapsule(selected,speed=1) {
   const glass = $('glass');
   const target = [...$('capsules').children].find(ball=>ball.dataset.code===selected.code);
   if (!target) throw Error('Selected capsule is missing.');
@@ -285,12 +286,12 @@ async function catchCapsule(selected) {
   const claw = $('claw');
   const home = 100 * claw.offsetTop / glass.clientHeight;
   claw.dataset.target = selected.code;
-  await moveClaw([[50,home],[18,home],[83,home],[x,home]],catchTiming.sweep);
+  await moveClaw([[50,home],[18,home],[83,home],[x,home]],catchTiming.sweep*speed);
   claw.classList.add('open');
   target.classList.add('target');
   const width = target.offsetWidth;
   const grabHeight = y - 100 * (claw.offsetHeight / 2 + width * .34) / glass.clientHeight;
-  await moveClaw([[x,home],[x,grabHeight]],catchTiming.descend);
+  await moveClaw([[x,home],[x,grabHeight]],catchTiming.descend*speed);
   claw.classList.remove('open');
   tones([330,523]);
   if (!reducedMotion.matches) {
@@ -298,7 +299,7 @@ async function catchCapsule(selected) {
       {transform:'translate(-50%,-50%) scale(1)'},
       {transform:'translate(-50%,-50%) scale(1.13)'},
       {transform:'translate(-50%,-50%) scale(1)'},
-    ],{duration:catchTiming.grip}).finished;
+    ],{duration:catchTiming.grip*speed}).finished;
   }
   target.classList.remove('target');
   if (target.querySelector('.capsule-code')) target.replaceChildren(artwork(selected));
@@ -306,11 +307,11 @@ async function catchCapsule(selected) {
   target.style.removeProperty('left');
   target.style.removeProperty('top');
   $('carried').append(target);
-  await moveClaw([[x,grabHeight],[x,home],[50,home],[50,39]],catchTiming.lift);
-  await releaseCapsule(target);
+  await moveClaw([[x,grabHeight],[x,home],[50,home],[50,39]],catchTiming.lift*speed);
+  await releaseCapsule(target,speed);
 }
 
-async function releaseCapsule(target) {
+async function releaseCapsule(target,speed) {
   const glass = $('glass');
   const claw = $('claw');
   const start = target.getBoundingClientRect();
@@ -326,7 +327,7 @@ async function releaseCapsule(target) {
       {left:x+'px',top:y+'px',transform:'translate(-50%,-50%) scale(1)'},
       {left:'50%',top:'56%',transform:'translate(-50%,-50%) scale(1.45) rotate(12deg)',offset:.72},
       {left:'50%',top:'51%',transform:'translate(-50%,-50%) scale(1.7)'},
-    ],{duration:reducedMotion.matches?1:catchTiming.release,easing:'ease-out',fill:'forwards'}).finished;
+    ],{duration:reducedMotion.matches?1:catchTiming.release*speed,easing:'ease-out',fill:'forwards'}).finished;
   } finally {
     target.remove();
   }
@@ -347,8 +348,7 @@ function celebrate(category) {
   }));
 }
 
-function reveal(item, animate = true) {
-  currentAward=item;
+function showPrize(item,animate) {
   const category=prizes.find(prize=>prize.id===item.category);
   $('result').dataset.category=category.id;
   $('result').dataset.code=item.code;
@@ -366,7 +366,6 @@ function reveal(item, animate = true) {
   }));
   $('result').hidden=false;
   $('carried').replaceChildren();
-  setPhase('result',demo?'Demo mode':'');
   if (animate) {
     if (!reducedMotion.matches) {
       $('prizeImage').animate([
@@ -378,6 +377,12 @@ function reveal(item, animate = true) {
     celebrate(category.id);
     tones(category.id==='grand'?[523,659,784,1047,1319]:category.id==='scarf'?[523,659,784,1047]:[659,784,1047]);
   }
+}
+
+function reveal(item, animate = true) {
+  currentAward=item;
+  showPrize(item,animate);
+  setPhase('result',demo?'Demo mode':'');
   $('next').focus();
 }
 
@@ -485,6 +490,46 @@ async function refreshUnavailable(round) {
   if(round&&phase==='ready')$('stockStatus').textContent='There aren’t 10 available prizes for a round. You can still play one roll.';
 }
 
+function resetMachine() {
+  doorGame?.reset();
+  for (const animation of $('claw').getAnimations()) animation.cancel();
+  Object.assign($('claw').style,{left:'',top:''});
+  delete $('claw').dataset.target;
+  $('claw').classList.remove('open');
+  $('carried').replaceChildren();
+  $('confetti').replaceChildren();
+}
+
+async function animateRoll(pool,award,speed=1) {
+  if(!pool.get(award.category)?.some(item=>item.code===award.code)){
+    for(const [category,items] of pool)pool.set(category,items.filter(item=>item.code!==award.code));
+    pool.set(award.category,[...(pool.get(award.category)??[]),award]);
+  }
+  tones([392,494,587]);
+  if(doorGame)await doorGame.roll(pool,award,speed);
+  else{
+    renderCapsules(pool);
+    renderedPool=undefined; // The animation removes the caught capsule.
+    await catchCapsule(award,speed);
+  }
+}
+
+async function animateRound(pool,awards) {
+  try{
+    for(const [index,award] of awards.entries()){
+      resetMachine();
+      $('stockStatus').textContent='Roll '+(index+1)+' of '+awards.length;
+      await animateRoll(pool,award,roundSpeed);
+      showPrize(award,false);
+      await new Promise(resolve=>setTimeout(resolve,reducedMotion.matches?160:500));
+      $('result').hidden=true;
+    }
+  }finally{
+    $('result').hidden=true;
+    resetMachine();
+  }
+}
+
 async function start(round=false) {
   if (phase !== 'ready') return;
   activeRefresh = undefined;
@@ -506,18 +551,8 @@ async function start(round=false) {
       sessionStorage.setItem(storageKey,JSON.stringify(award));
       selected=award;
     }
-    const first=Array.isArray(selected)?selected[0]:selected;
-    if(!pool.get(first.category)?.some(item=>item.code===first.code)){
-      for(const [category,items] of pool)pool.set(category,items.filter(item=>item.code!==first.code));
-      pool.set(first.category,[...(pool.get(first.category)??[]),first]);
-    }
-    tones([392,494,587]);
-    if(doorGame)await doorGame.roll(pool,first);
-    else {
-      renderCapsules(pool);
-      renderedPool = undefined; // The animation removes the caught capsule from the pile.
-      await catchCapsule(first);
-    }
+    if(Array.isArray(selected))await animateRound(pool,selected);
+    else await animateRoll(pool,selected);
   } catch (error) {
     if (!selected) {
       if(pendingDraw){drawUncertain(error);return;}
@@ -545,12 +580,7 @@ $('next').onclick = async () => {
   $('result').hidden=true;
   $('roundResult').hidden=true;
   $('roundPrizes').replaceChildren();
-  $('confetti').replaceChildren();
-  doorGame?.reset();
-  for (const animation of $('claw').getAnimations()) animation.cancel();
-  Object.assign($('claw').style,{left:'',top:''});
-  delete $('claw').dataset.target;
-  $('claw').classList.remove('open');
+  resetMachine();
   await refresh();
   if (phase==='ready') $('start').focus();
 };

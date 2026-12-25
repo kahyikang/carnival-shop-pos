@@ -34,7 +34,7 @@ export function createDoorGame({stage,reel,track,artwork,random,reducedMotion}){
     card.replaceChildren(image,code);
   }
 
-  async function roll(pool,winner){
+  async function roll(pool,winner,speed=1){
     const {cards,stop}=createReel([...pool.values()].flat(),winner,random,previous);
     previous=cards.map(item=>item.code);
     track.replaceChildren(...cards.map(item=>{
@@ -47,15 +47,15 @@ export function createDoorGame({stage,reel,track,artwork,random,reducedMotion}){
     track.style.transform=center(2);
     if(!reducedMotion.matches){
       await leaf.animate([{transform:'rotateY(0)'},{transform:'rotateY(-102deg)'}],
-        {duration:500,easing:'ease-in-out',fill:'forwards'}).finished;
+        {duration:500*speed,easing:'ease-in-out',fill:'forwards'}).finished;
       await camera.animate([{transform:'scale(1)'},{transform:'scale(3.4)'}],
-        {duration:530,easing:'ease-in',fill:'forwards'}).finished;
+        {duration:530*speed,easing:'ease-in',fill:'forwards'}).finished;
     }
     stage.hidden=true;
     reel.hidden=false;
     if(!reducedMotion.matches){
       await track.animate([{transform:center(2)},{transform:center(stop)}],
-        {duration:scrollTime,easing:'cubic-bezier(.12,.72,.2,1)'}).finished;
+        {duration:scrollTime*speed,easing:'cubic-bezier(.12,.72,.2,1)'}).finished;
     }
     track.style.transform=center(stop);
     winnerCard=track.children[stop];
