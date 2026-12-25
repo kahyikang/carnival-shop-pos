@@ -13,6 +13,7 @@
 }
 [data-game="door"] :is(.rail,.portal,.side-decals,.capsules,.claw,.joystick,.shell){display:none}
 [data-game="door"] .play-controls{grid-template-columns:1fr;width:min(100%,220px)}
+[data-game="door"] .play-controls:has(.round-start:not([hidden])){grid-template-columns:1fr 1fr}
 
 .door-stage{
   position:absolute;

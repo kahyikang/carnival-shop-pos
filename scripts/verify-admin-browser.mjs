@@ -415,6 +415,16 @@ try{
   for(const path of ['/gacha.html','/gacha.html?game=door']){
     await browser.navigate(path);
     await waitFor("document.getElementById('startRound')?.disabled===false");
+    for(const width of [1440,768,390,320]){
+      await browser.viewport(width,900);
+      assert.equal(await evaluate(`(()=>{
+        const play=document.getElementById('startRound').getBoundingClientRect();
+        const start=document.getElementById('start').getBoundingClientRect();
+        const joystick=document.querySelector('.joystick').getBoundingClientRect();
+        return play.width>0&&play.right<start.left&&play.top<start.bottom&&play.bottom>start.top&&
+          (!joystick.width||start.right<joystick.left);
+      })()`),true);
+    }
     await evaluate(`(()=>{
       window.roundReveals=[];
       window.roundMotions=0;
@@ -440,7 +450,7 @@ try{
     await click('#next');
     await waitFor("document.getElementById('startRound')?.disabled===false");
   }
-  checks.push('one press animates each of ten prizes in both games, with round recovery and a responsive final grid');
+  checks.push('Play 10 sits left of Start on both games at desktop, tablet and phone widths, with sequential animations and round recovery');
   assert.deepEqual(browser.errors,[]);assert.deepEqual(browser.blocked,[]);
   const report={checks,externalRequests:browser.blocked.length,runtimeErrors:browser.errors.length};await writeFile(artifacts+'results.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){if(browser){try{await browser.snapshot('failure')}catch{}}throw error;}
