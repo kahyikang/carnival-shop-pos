@@ -1,4 +1,4 @@
-import {makeExcel} from './excel-export.js?v=admin-exports';
+import {makeExcel} from './excel-export.js?v=purchase-form-style';
 import {filterMerchandise,productStatuses} from './admin-core.js?v=delete-unused-merchandise';
 
 const cell=(value,style)=>({value,style});
@@ -43,14 +43,15 @@ function purchasePanels(products){
 export function purchaseFormWorkbook(products){
   const panels=purchasePanels(products);
   const rows=[],merges=[],breaks=[],subtotals=[];
-  const fields=['Code','Price (RM)','Qty','Total (RM)'];
+  const fields=['CODE','PRICE (RM)','QTY','TOTAL (RM)'];
+  const line=()=>cell(null,'line');
   for(let index=0;index<panels.length;index+=2){
     if(rows.length)breaks.push(rows.length);
     rows.push([cell(index?'Carnival Shop Purchase Form (continued)':'Carnival Shop Purchase Form','title')]);
     merges.push('A'+rows.length+':I'+rows.length);
     if(index===0){
-      rows.push(['Name',cell(null,'input'),null,null,null,'Contact number',cell(null,'input'),null,null],
-        ['Date',cell(null,'input')],[]);
+      rows.push(['Name:',line(),line(),line(),null,'Contact Number:',line(),line(),line()],
+        ['Date:',line(),line(),line()],[]);
       merges.push('B2:D2','G2:I2','B3:D3');
     }
     const left=panels[index],right=panels[index+1];
@@ -60,10 +61,10 @@ export function purchaseFormWorkbook(products){
       if(!item)return [];
       if(item.group){
         merges.push(columns[0]+row+':'+columns[3]+row);
-        return [cell(item.group,'group')];
+        return [cell(item.group,'group'),...Array(3).fill(cell(null,'group'))];
       }
       const [,price,qty]=columns;
-      return [item.code,cell(rm(item.price_cents),'money'),cell(null,'input'),
+      return [cell(item.code,'item'),cell(rm(item.price_cents),'money'),cell(null,'input'),
         calculate('IF('+qty+row+'="","",ROUND('+price+row+'*'+qty+row+',2))','money')];
     };
     for(let line=0;line<Math.max(left.length,right?.length??0);line++){
@@ -71,8 +72,10 @@ export function purchaseFormWorkbook(products){
       rows.push([...leftCells,...Array(5-leftCells.length).fill(null),...panelCells(right?.[line],['F','G','H','I'],row)]);
     }
     const total=rows.length+1;
-    rows.push([cell('Subtotal','total'),null,null,calculate('SUM(D'+first+':D'+(total-1)+')','totalMoney'),
-      null,...(right?[cell('Subtotal','total'),null,null,calculate('SUM(I'+first+':I'+(total-1)+')','totalMoney')]:[])]);
+    const subtotal=col=>total===first?cell(0,'totalMoney'):
+      calculate('SUM('+col+first+':'+col+(total-1)+')','totalMoney');
+    rows.push([cell('SUBTOTAL','total'),cell(null,'total'),cell(null,'total'),subtotal('D'),
+      null,...(right?[cell('SUBTOTAL','total'),cell(null,'total'),cell(null,'total'),subtotal('I')]:[])]);
     merges.push('A'+total+':C'+total);
     subtotals.push('D'+total);
     if(right){merges.push('F'+total+':H'+total);subtotals.push('I'+total);}
@@ -80,14 +83,14 @@ export function purchaseFormWorkbook(products){
   }
   const summary=rows.length+1;
   const totals=[
-    ['Total',calculate('SUM('+subtotals.join(',')+')','totalMoney')],
-    ['Promotion discount',cell(null,'inputMoney')],
-    ['Total payable',calculate('MAX(0,I'+summary+'-I'+(summary+1)+')','totalMoney')],
-    ['Amount received',cell(null,'inputMoney')],
-    ['Change',calculate('IF(I'+(summary+3)+'="","",ROUND(I'+(summary+3)+'-I'+(summary+2)+',2))','totalMoney')],
+    ['TOTAL',calculate('SUM('+subtotals.join(',')+')','totalMoney')],
+    ['PROMOTION DISCOUNT',cell(null,'inputMoney')],
+    ['TOTAL PAYABLE',calculate('MAX(0,I'+summary+'-I'+(summary+1)+')','totalMoney')],
+    ['AMOUNT RECEIVED',cell(null,'inputMoney')],
+    ['CHANGE',calculate('IF(I'+(summary+3)+'="","",ROUND(I'+(summary+3)+'-I'+(summary+2)+',2))','totalMoney')],
   ];
   for(const [label,value] of totals){
-    rows.push([null,null,null,null,null,cell(label,'total'),null,null,value]);
+    rows.push([null,null,null,null,null,cell(label,'total'),cell(null,'total'),cell(null,'total'),value]);
     merges.push('F'+rows.length+':H'+rows.length);
   }
   return makeExcel({name:'Purchase form',rows,widths:[21,12,6,13,3,21,12,6,13],merges,breaks,purchase:true});

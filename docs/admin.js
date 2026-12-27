@@ -5,7 +5,7 @@ import {createRpc} from './checkout.js';
 import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=delete-unused-merchandise';
 import {confirmAction} from './confirm-dialog.js?v=1';
 import {bindGachaAdmin} from './admin-gacha.js?v=gacha-checkout-counts';
-import {activeStockWorkbook,purchaseFormWorkbook,downloadExcel} from './admin-exports.js?v=admin-exports';
+import {activeStockWorkbook,purchaseFormWorkbook,downloadExcel} from './admin-exports.js?v=purchase-form-style';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';

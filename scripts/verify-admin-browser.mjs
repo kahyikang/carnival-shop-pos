@@ -72,7 +72,10 @@ try{
       assert.match(workbook,/Opening stock/);
     }else{
       assert.doesNotMatch(workbook,/TEST-HELD/);
-      assert.match(workbook,/Promotion discount/);
+      assert.match(workbook,/PROMOTION DISCOUNT/);
+      assert.match(workbook,/<name val="Arial"/);
+      assert.match(workbook,/<fgColor rgb="FFFFF2CC"/);
+      assert.match(workbook,/<alignment horizontal="center" vertical="center"/);
       assert.match(workbook,/<f>IF\(/);
     }
     await writeFile(artifacts+name,content);
