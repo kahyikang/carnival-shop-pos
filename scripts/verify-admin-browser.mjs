@@ -41,6 +41,44 @@ try{
   assert.equal(await evaluate("document.getElementById('adminPin').value"),'');
   checks.push('shop and administrator verification through real local PostgreSQL RPCs');
 
+  await evaluate(`(()=>{
+    const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;
+    const files=new Map();
+    window.adminExports={};
+    URL.createObjectURL=function(blob){
+      const url=create.call(this,blob);
+      if(blob.type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')files.set(url,blob);
+      return url;
+    };
+    HTMLAnchorElement.prototype.click=function(){
+      if(!files.has(this.href))return click.call(this);
+      const reader=new FileReader();
+      reader.onload=()=>{window.adminExports[this.download]=reader.result.split(',')[1];};
+      reader.readAsDataURL(files.get(this.href));
+      files.delete(this.href);
+    };
+  })()`);
+  for(const [button,name] of [['#exportActiveStock','carnival-active-stock.xlsx'],['#exportPurchaseForm','carnival-purchase-form.xlsx']]){
+    await click(button);
+    const key=JSON.stringify(name);
+    await waitFor('Boolean(window.adminExports['+key+'])');
+    const content=Buffer.from(await evaluate('window.adminExports['+key+']'),'base64');
+    assert.equal(content.readUInt32LE(0),0x04034b50);
+    const workbook=content.toString('utf8');
+    assert.match(workbook,/DEMO-B01/);
+    assert.doesNotMatch(workbook,/TEST-INACTIVE/);
+    if(button==='#exportActiveStock'){
+      assert.match(workbook,/TEST-HELD/);
+      assert.match(workbook,/Opening stock/);
+    }else{
+      assert.doesNotMatch(workbook,/TEST-HELD/);
+      assert.match(workbook,/Promotion discount/);
+      assert.match(workbook,/<f>IF\(/);
+    }
+    await writeFile(artifacts+name,content);
+  }
+  checks.push('Admin exports fresh active stock and a formula-ready purchase form as Excel workbooks');
+
   await fill({filterStatus:'unpriced'});await evaluate("document.getElementById('filterStatus').dispatchEvent(new Event('change'))");
   assert.equal(await evaluate("document.querySelectorAll('.merch-card').length"),1);
   assert.ok((await evaluate("document.getElementById('adminProducts').textContent")).includes('TEST-HELD'));

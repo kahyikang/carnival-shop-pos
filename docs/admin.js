@@ -5,6 +5,7 @@ import {createRpc} from './checkout.js';
 import {AdminAccess,AdminOperation,filterMerchandise,productStatuses,inputCents,malaysiaTime} from './admin-core.js?v=delete-unused-merchandise';
 import {confirmAction} from './confirm-dialog.js?v=1';
 import {bindGachaAdmin} from './admin-gacha.js?v=gacha-checkout-counts';
+import {activeStockWorkbook,purchaseFormWorkbook,downloadExcel} from './admin-exports.js?v=admin-exports';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forceDemo=new URLSearchParams(location.search).get('demo')==='1';
@@ -99,6 +100,24 @@ $('lockAdmin').onclick=()=>access.lock();
 for(const event of ['pointerdown','keydown'])window.addEventListener(event,()=>{access.activity().catch(handleError)},{passive:true});
 for(const id of ['adminSearch','filterCategory','filterCollection','filterStatus'])$(id).addEventListener(id==='adminSearch'?'input':'change',drawProducts);
 $('refreshAdmin').onclick=()=>loadProducts().catch(handleError);
+const exportButtons=[$('exportActiveStock'),$('exportPurchaseForm')];
+function bindStockExport(button,name,build){
+  button.onclick=async()=>{
+    if(!access.valid()||button.disabled)return;
+    for(const control of exportButtons)control.disabled=true;
+    try{
+      const auth=access.auth();
+      const result=await rpc('pos_admin_products',auth);
+      if(!access.valid()||access.auth().p_admin_token!==auth.p_admin_token)return;
+      if(!Array.isArray(result?.products))throw Error('Merchandise response could not be read.');
+      downloadExcel(name,build(result.products));
+      notice(name+' downloaded.');
+    }catch(error){handleError(error);}
+    finally{for(const control of exportButtons)control.disabled=false;}
+  };
+}
+bindStockExport(exportButtons[0],'carnival-active-stock.xlsx',activeStockWorkbook);
+bindStockExport(exportButtons[1],'carnival-purchase-form.xlsx',purchaseFormWorkbook);
 for(const button of document.querySelectorAll('[data-close]'))button.onclick=()=>$(button.dataset.close).close();
 bindGachaAdmin({rpc,access,esc,productPhoto,images,handleError});
 
